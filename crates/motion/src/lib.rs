@@ -112,6 +112,16 @@ impl Animated {
         *self = Self { spring, from: x, velocity: v, target, start: now, instant: (x - target).abs() < 1e-4 && v.abs() < 1e-3 };
         v
     }
+    /// The same for something that must not go past its target, such as the end of a list: it is
+    /// never faster than what still comes to rest there. For springs that do not swing.
+    pub fn chase(&mut self, now: Instant, target: f32, spring: Option<Spring>) -> f32 {
+        self.go(now, target, spring);
+        let (way, most) = (target - self.from, self.spring.omega * (target - self.from).abs());
+        if self.velocity * way >= 0.0 {
+            self.velocity = self.velocity.clamp(-most, most);
+        }
+        self.velocity
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -172,6 +182,11 @@ impl Motion {
     pub fn follow(&self) -> Option<Spring> {
         self.spring(22.0, 0.82)
     }
+    /// A list following the wheel. A notch glides, so that several of them become one movement;
+    /// the small steps of a touchpad are smooth already and must not lag behind the fingers.
+    pub fn scroll(&self, notch: bool) -> Option<Spring> {
+        (!self.reduced).then(|| Spring::new(if notch { 16.0 } else { 45.0 }, 1.0))
+    }
     pub fn content_in(&self) -> Duration {
         self.time(150.0)
     }
@@ -231,6 +246,24 @@ impl Motion {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_list_keeps_its_speed_and_stops_at_its_end() {
+        let (start, s) = (Instant::now(), Some(Spring::new(16.0, 1.0)));
+        let at = |ms| start + Duration::from_millis(ms);
+        let mut a = Animated::new(0.0);
+        assert_eq!(a.chase(start, 100.0, s), 0.0);
+        // A second notch while it moves: no slower than before.
+        let speed = a.at(at(60)).1;
+        assert!(speed > 100.0 && (a.chase(at(60), 200.0, s) - speed).abs() < 1.0);
+        // The end is close: not beyond it.
+        let x = a.value(at(120));
+        a.chase(at(120), x + 5.0, s);
+        assert!((120..900).all(|t| a.value(at(t)) <= x + 5.01));
+        // And back at once when the wheel turns the other way.
+        a.chase(at(130), 0.0, s);
+        assert!(a.value(at(900)).abs() < 0.1);
+    }
 
     #[test]
     fn arrives_and_overshoots_as_configured() {

@@ -1,4 +1,4 @@
-//! Quick settings: what the status island grows into.
+//! Quick settings: what the island with network, sound and battery grows into.
 use super::bar::{battery_glyph, net_glyph, percent, volume_glyph};
 use crate::state::*;
 use crate::ui::*;
@@ -11,8 +11,17 @@ const W: f32 = 384.0;
 const PAD: f32 = 16.0;
 const TRAY_COLS: usize = 8;
 
-fn tray(st: &State) -> Vec<usize> {
+/// The icons worth showing, by their place in the list.
+pub fn tray(st: &State) -> Vec<usize> {
     st.tray.iter().enumerate().filter(|(_, i)| !i.hidden && !i.of_windows() && i.image.is_some()).map(|(i, _)| i).collect()
+}
+pub fn tray_icon(ui: &mut Ui, i: usize, q: Rect, size: f32) {
+    let t = &ui.st.tray[i];
+    let tip = if t.tip.is_empty() { tr("App in the background").to_string() } else { t.tip.replace(['\r', '\n'], " ") };
+    let s = ui.spot(q, &tip, 11.0, Act::Tray(i));
+    s.alt = Act::TrayMenu(i);
+    s.tip = Some(tip);
+    ui.picture(&IconRef::File(format!("tray:{i}")), q.center(size, size));
 }
 fn brightness(st: &State, ctx: Ctx) -> Option<&smooth_platform::power::Screen> {
     st.screens.iter().find(|s| s.monitor == ctx.monitor).or(st.screens.first())
@@ -181,13 +190,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
         ui.text(tr("In the background"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
         for row in icons.chunks(TRAY_COLS) {
             for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
-                let t = &st.tray[*i];
-                let q = r.center(38.0, 38.0);
-                let tip = if t.tip.is_empty() { tr("App in the background").to_string() } else { t.tip.replace(['\r', '\n'], " ") };
-                let s = ui.spot(q, &tip, 11.0, Act::Tray(*i));
-                s.alt = Act::TrayMenu(*i);
-                s.tip = Some(tip);
-                ui.picture(&IconRef::File(format!("tray:{i}")), q.center(20.0, 20.0));
+                tray_icon(ui, *i, r.center(38.0, 38.0), 20.0);
             }
         }
         a.cut_top(8.0);

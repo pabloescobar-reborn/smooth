@@ -3,6 +3,45 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Next
+
+### New
+
+- There are two bars now. The dock at the bottom holds your apps. The bar at the top holds everything else: music and activity on the
+  left, weather and time in the middle, and the AI limits, tray icons, Wi-Fi, sound and battery on the right.
+- *Arrange the bars*, in the menu of the right mouse button, lets you drag everything to where you want it: along a bar, from one bar
+  to the other, or off both. What is on neither waits there to be added, at the top or in the dock.
+- *Everything on one bar* puts all that is at the top on one long bar in the middle of the screen. It floats, hangs from the edge
+  with its lower corners rounded, or takes the whole width. Its length and its height are up to you.
+- Each bar has its own size, and hides by itself or not, whatever the other one does.
+- The top bar has themes: glass, nothing behind it, or one of ten colours, dark and light. Its shadow can be switched off.
+- Every item on the bars has a size of its own, in *Settings → Bars*, or with the mouse wheel while you arrange them.
+- *Short song name* leaves only the name of the song on the bar, without the artist and without scrolling.
+- The room between things on the bars fits itself to what they show, and can be made smaller or wider. Numbers no longer keep space for
+  digits they do not have.
+- Each bar has its own transparency, with every theme.
+- Music on the bar has a button to pause, and the sound dances on its softened cover.
+- An arrow puts the tray icons away and brings them back.
+- The date on the bar can be written in ten ways, before or after the time, or not at all. The clock can do without AM and PM.
+- The weather says whether it is in °C or °F, and changes from one to the other in its panel.
+- Start opens from the dock, where its icon is, in three columns: every app by its first letter, the pinned ones, and your picture and
+  details with what you opened last.
+- The icons of programs in the background are on the bar itself, without opening the quick settings first.
+
+### Fixed
+
+- The home panel scrolls when it is higher than the screen, as with the whole month open. Its end was cut off before.
+- The pictures of all apps are loaded before Start is opened.
+- Lists scroll smoothly. Start painted itself again for every icon that arrived while it was moving.
+- The menu of a program in the background no longer closes the quick settings, and programs that ask where their icon is hear where it
+  was clicked, not a place on the hidden taskbar.
+
+### Different
+
+- The settings are a window like those of other programs: it stays open while you do something else, and has its own icon in the dock.
+- A low top bar no longer makes everything on it tiny. What needs two lines makes do with one there.
+- The setting that put the single bar at the top is gone. Your islands move to the new top bar by themselves; the apps stay below.
+
 ## 0.4.1
 
 ### Fixed

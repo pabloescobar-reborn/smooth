@@ -203,7 +203,16 @@ fn weather(ui: &mut Ui, mut a: Rect) {
     let mut h = a.cut_top(64.0);
     ui.p.text(sky_glyph(w.sky, w.day), h.cut_left(60.0), Ui::style(42.0, 400, c.text, smooth_compose::Align::Left));
     h.cut_left(8.0);
-    ui.text(&degrees(st, w.temp), h.cut_left(84.0), 38.0, 600, c.text);
+    let now = degrees_in(st, w.temp);
+    let wide = ui.p.measure(&now, 38.0, 600) + 12.0;
+    ui.text(&now, h.cut_left(wide), 38.0, 600, c.text);
+    {
+        use smooth_core::config::Units;
+        let units = [("°C", Units::Celsius), ("°F", Units::Fahrenheit)];
+        let items = units.map(|(l, u)| (l.to_string(), st.cfg.weather.units == u, Act::Set(std::rc::Rc::new(move |c| c.weather.units = u))));
+        ui.segments(h.cut_right(78.0).center(78.0, 30.0), &items);
+        h.cut_right(12.0);
+    }
     ui.right(town, rect(h.x, h.y + 10.0, h.w, 22.0), 15.0, 600, c.text);
     ui.right(sky_name(w.sky), rect(h.x, h.y + 32.0, h.w, 18.0), 12.5, 400, c.dim);
     a.cut_top(8.0);

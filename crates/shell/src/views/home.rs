@@ -3,7 +3,7 @@ use super::bar::{greeting, music_color};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
-use smooth_core::date::{clock, countdown, minutes};
+use smooth_core::date::{countdown, minutes};
 use smooth_core::i18n::{capital, long_date, month, tr, weekday_short};
 use smooth_core::stash::StashKind;
 use smooth_core::{rect, Rect};
@@ -38,27 +38,61 @@ fn agenda_height(st: &State) -> f32 {
     }
 }
 
-pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+/// How high it would like to be, below the greeting.
+fn tall(st: &State, roll: bool) -> f32 {
     let h = &st.cfg.home;
-    let mut y = PAD + 50.0 + 12.0;
+    let mut y = 0.0;
     if h.media && st.track.is_some() {
         y += 116.0 + 10.0;
     }
     if h.timer {
         y += 52.0 + 10.0;
     }
-    if tab(st).is_some() {
-        y += 36.0 + 10.0 + LIST + 10.0;
+    if let Some(t) = tab(st) {
+        y += 36.0 + 10.0 + if roll { long(st, t) } else { LIST } + 10.0;
     }
     if h.calendar {
         y += 34.0 + 22.0 + weeks(st) as f32 * 40.0 + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
     }
-    (W, y.min(ctx.h - 24.0))
+    y
+}
+const HEAD: f32 = PAD + 50.0 + 12.0;
+/// Whether there is more than the screen has room for. Then everything below the greeting scrolls as one,
+/// lists included.
+pub fn rolls(st: &State, ctx: Ctx) -> bool {
+    HEAD + tall(st, false) > ctx.h - 24.0
+}
+pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
+    (W, (HEAD + tall(st, false)).min(ctx.h - 24.0))
+}
+/// How many of a list are shown while everything scrolls: the calendar below should not be out of reach.
+fn few(st: &State, t: Tab) -> usize {
+    let n = rows(st, t);
+    if st.more && t != Tab::Stash {
+        n
+    } else {
+        n.min(5)
+    }
+}
+/// How high a list is then.
+fn long(st: &State, t: Tab) -> f32 {
+    let add = if t == Tab::Todo { 42.0 } else { 0.0 };
+    match few(st, t) {
+        0 => 140.0,
+        n => n as f32 * row_height(t) + foot(st, t, n) + add,
+    }
+}
+/// What is below a list.
+fn foot(st: &State, t: Tab, shown: usize) -> f32 {
+    if t == Tab::Todo && shown == rows(st, t) {
+        0.0
+    } else {
+        34.0
+    }
 }
 
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
-    let h = &st.cfg.home;
     let mut a = ui.p.area().inset(PAD, PAD);
     let mut head = a.cut_top(50.0);
     a.cut_top(12.0);
@@ -77,9 +111,21 @@ pub fn draw(ui: &mut Ui) {
     head.cut_right(10.0);
     ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
     ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
+    if rolls(st, ui.ctx) {
+        // Down to the edge of the glass, and with room for the mark that shows how far it is scrolled.
+        let a = rect(a.x - 6.0, a.y, a.w + 12.0, a.h + PAD - 6.0);
+        ui.out.body = Some((a, tall(st, true)));
+        return;
+    }
+    content(ui, a, false);
+}
 
+fn content(ui: &mut Ui, mut a: Rect, roll: bool) {
+    let st = ui.st;
+    let h = &st.cfg.home;
     if h.media && st.track.is_some() {
         media(ui, a.cut_top(116.0));
+
         a.cut_top(10.0);
     }
     if h.timer {
@@ -100,7 +146,7 @@ pub fn draw(ui: &mut Ui) {
             .collect();
         ui.segments(a.cut_top(36.0), &items);
         a.cut_top(10.0);
-        let mut list = a.cut_top(LIST);
+        let mut list = a.cut_top(if roll { long(st, on) } else { LIST });
         a.cut_top(10.0);
         if on == Tab::Todo {
             ui.field(list.cut_bottom(36.0), Field::Todo, tr("Add a to-do"), Some(g::ADD), 13.0);
@@ -118,9 +164,10 @@ pub fn draw(ui: &mut Ui) {
                 }
                 Tab::Notes => ui.empty(list, g::BELL, tr("No notifications"), tr("Enjoy the quiet")),
             }
+        } else if roll {
+            entries(ui, list, on, few(st, on));
         } else {
-            let extra = if on == Tab::Todo { 0.0 } else { 34.0 };
-            ui.out.body = Some((list, rows as f32 * row_height(on) + extra));
+            ui.out.body = Some((list, rows as f32 * row_height(on) + foot(st, on, rows)));
         }
     }
     if h.calendar {
@@ -131,12 +178,12 @@ pub fn draw(ui: &mut Ui) {
 fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
     let Some(t) = &st.track else { return };
-    let tint = music_color(st);
+    let tint = music_color(st, &ui.c);
     ui.p.fill_gradient(r, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
     let mut a = r.inset(12.0, 12.0);
     let cover = a.cut_left(92.0);
     match &st.cover {
-        Some(k) => ui.p.image(&k.1, cover, 13.0, 1.0),
+        Some(k) => ui.p.image(&k.image, cover, 13.0, 1.0),
         None => {
             ui.p.fill(cover, 13.0, c.track);
             ui.picture(&IconRef::App(t.app.clone()), cover.center(44.0, 44.0));
@@ -240,13 +287,20 @@ pub fn ago(st: &State, utc: i64) -> String {
 }
 
 pub fn body(ui: &mut Ui) {
+    let (st, a) = (ui.st, ui.p.area());
+    if rolls(st, ui.ctx) {
+        content(ui, a.inset(6.0, 0.0), true);
+    } else if let Some(t) = tab(st) {
+        entries(ui, a, t, rows(st, t));
+    }
+}
+/// The first `n` things of a list.
+fn entries(ui: &mut Ui, mut a: Rect, t: Tab, n: usize) {
     let (st, c) = (ui.st, ui.c);
-    let Some(t) = tab(st) else { return };
-    let mut a = ui.p.area();
-    let h = row_height(t);
+    let (h, hidden) = (row_height(t), rows(st, t) - n);
     match t {
         Tab::Stash => {
-            for i in &st.stash.items {
+            for i in st.stash.items.iter().take(n) {
                 let mut r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
                 let title = super::clips::title(i);
@@ -275,7 +329,7 @@ pub fn body(ui: &mut Ui) {
             ui.button(clear, None, tr("Clear everything"), Kind::Quiet, Act::StashClear);
         }
         Tab::Todo => {
-            for (i, t) in st.todos.iter().enumerate() {
+            for (i, t) in st.todos.iter().enumerate().take(n) {
                 let mut r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
                 let s = ui.spot(hit, &t.text, 10.0, Act::TodoDone(i));
@@ -292,9 +346,12 @@ pub fn body(ui: &mut Ui) {
                 ui.icon_button(r.cut_right(30.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::TodoDelete(i));
                 ui.text(&t.text, r, 13.0, 400, if t.done { c.faint } else { c.text });
             }
+            if hidden > 0 {
+                ui.button(a.cut_top(34.0).center(170.0, 28.0), None, tr("Show everything"), Kind::Quiet, Act::More);
+            }
         }
         Tab::Notes => {
-            for n in &st.notes {
+            for n in st.notes.iter().take(n) {
                 let mut r = a.cut_top(h);
                 let hit = rect(r.x, r.y + 1.0, r.w, h - 2.0);
                 ui.spot(hit, &format!("{}: {}. {}", n.app, n.title, n.body), 12.0, Act::NoteOpen(n.id));
@@ -307,7 +364,14 @@ pub fn body(ui: &mut Ui) {
                 let body = if n.body.is_empty() { n.app.clone() } else { n.body.replace('\n', " ") };
                 ui.p.text(&body, rect(r.x, r.y + 25.0, r.w, 32.0), smooth_compose::TextStyle { size: 12.0, weight: 400, align: Align::Left, color: c.dim, wrap: true });
             }
-            ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
+            let a = a.cut_top(34.0);
+            if hidden > 0 {
+                let [more, clear] = a.center(a.w.min(340.0), 28.0).columns(2, 8.0)[..] else { return };
+                ui.button(more, None, tr("Show everything"), Kind::Quiet, Act::More);
+                ui.button(clear, None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
+            } else {
+                ui.button(a.center(170.0, 28.0), None, tr("Clear everything"), Kind::Quiet, Act::NotesClear);
+            }
         }
     }
 }
@@ -372,7 +436,7 @@ fn calendar(ui: &mut Ui, mut a: Rect) {
         let past = if all_day { st.day < today } else { *end.max(start) < st.now };
         ui.p.fill(rect(r.x + 7.0, r.y + 8.0, 3.0, r.h - 16.0), 1.5, if past { c.faint } else { c.accent });
         r.cut_left(18.0);
-        let when = if all_day { tr("All day").to_string() } else { clock(minutes(*start), st.h24()) };
+        let when = if all_day { tr("All day").to_string() } else { st.clock(minutes(*start)) };
         ui.text(&when, r.cut_left(62.0), 12.5, 600, c.dim);
         if let Some(k) = own {
             ui.icon_button(r.cut_right(32.0).center(26.0, 26.0), g::CLOSE, tr("Delete"), Act::EventDelete(*k));

@@ -1,7 +1,7 @@
 //! Doing what was asked for.
 use crate::app::{App, Tick};
 use crate::jobs;
-use crate::overlay::{grows_from, Slot};
+use crate::overlay::Slot;
 use crate::state::*;
 use crate::surface::{Poke, STEP};
 use crate::views::topic;
@@ -30,11 +30,15 @@ impl App {
         if at.slot == Slot::Menu {
             self.close_menu();
         }
+        self.opener = match at.slot {
+            Slot::Bar(i) if matches!(a, Act::Open(_) | Act::Toggle(_)) => Some(i),
+            _ => None,
+        };
         match a {
             Act::None | Act::Slide(_) => {}
             Act::Open(What::Menu(m)) => {
                 // A menu of the bar has nothing to do with the panel that is open next to it.
-                if matches!(at.slot, Slot::Bar(i) if self.panel().is_some_and(|p| grows_from(p) != Some(i))) {
+                if matches!(at.slot, Slot::Bar(i) if self.shown.panel.as_ref().is_some_and(|p| p.root() != Some(i))) {
                     self.close(false);
                 }
                 self.open_menu(What::Menu(m), at.monitor, at.x, at.y)
@@ -226,6 +230,10 @@ impl App {
                 self.st.day = d;
                 self.dirty |= topic::VIEW;
             }
+            Act::More => {
+                self.st.more = true;
+                self.dirty |= topic::VIEW;
+            }
             Act::Month => {
                 self.st.month ^= true;
                 self.dirty |= topic::VIEW;
@@ -317,7 +325,14 @@ impl App {
                 }
                 self.tray_icon(i, at, if again { tray::Click::Double } else { tray::Click::Left });
             }
-            Act::TrayMenu(i) => self.tray_icon(i, at, tray::Click::Right),
+            Act::TrayMenu(i) => {
+                // The panel its icon is in stays while its menu is open.
+                if let Some(pid) = self.st.tray.get(i).map(tray::owner_pid).filter(|_| self.shown.panel.is_some() && !self.soft) {
+                    self.lent = Some((pid, Instant::now()));
+                    self.later(Tick::Lent, 120);
+                }
+                self.tray_icon(i, at, tray::Click::Right)
+            }
 
             Act::Wallpaper(p) => util::thread("set wallpaper", move || {
                 wallpaper::set(&p);

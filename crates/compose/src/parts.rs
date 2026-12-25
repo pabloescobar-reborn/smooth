@@ -1,14 +1,14 @@
 //! Small things that move on top of painted content. The compositor runs all of them; once
 //! started they cost the program nothing. Sizes are physical pixels.
 use crate::gfx::{Gfx, Layer};
-use crate::glass::{fade, go, put, span, ui_color};
+use crate::glass::{fade, go, put, single, span, ui_color};
 use crate::painter::TextStyle;
-use smooth_motion::Spring;
+use smooth_motion::{Animated, Spring};
 use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
@@ -34,6 +34,21 @@ pub fn glide(v: &impl Interface, x: f32, y: f32, on: Option<Spring>) -> Result<(
             put(&v, h!("Offset.Y"), y)
         }
     }
+}
+
+/// Move a visual up or down, as fast as it is already going. Where it is right now is left to the compositor: what we
+/// know of that is a frame old, and starting from there would show as a jerk.
+pub fn roll(v: &impl Interface, a: &mut Animated, y: f32, on: Option<Spring>) -> Result<()> {
+    let v: Visual = v.cast()?;
+    let now = Instant::now();
+    let speed = a.chase(now, y, on);
+    let Some(s) = on.filter(|_| !a.settled(now)) else { return put(&v, h!("Offset.Y"), y) };
+    let x = v.Compositor()?.CreateSpringScalarAnimation()?;
+    x.SetDampingRatio(s.zeta)?;
+    x.SetPeriod(span(s.period()))?;
+    x.SetInitialVelocity(speed)?;
+    x.SetFinalValue(&single(y)?)?;
+    v.StartAnimation(h!("Offset.Y"), &x)
 }
 
 /// A rounded outline or highlight that glides from place to place.

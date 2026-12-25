@@ -15,6 +15,8 @@ pub mod g {
     pub const OFFLINE: char = '\u{F384}';
     pub const BLUETOOTH: char = '\u{E702}';
     pub const VOLUME: [char; 4] = ['\u{E992}', '\u{E993}', '\u{E994}', '\u{E995}'];
+    pub const BATTERY: [char; 11] = ['\u{E850}', '\u{E851}', '\u{E852}', '\u{E853}', '\u{E854}', '\u{E855}', '\u{E856}', '\u{E857}', '\u{E858}', '\u{E859}', '\u{E83F}'];
+    pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
     pub const MUTE: char = '\u{E74F}';
     pub const POWER: char = '\u{E7E8}';
     pub const LOCK: char = '\u{E72E}';
@@ -84,8 +86,6 @@ pub mod g {
     pub const EDIT: char = '\u{E70F}';
     pub const KEY: char = '\u{E8D7}';
     pub const STOP: char = '\u{E71A}';
-    pub const BATTERY: [char; 11] = ['\u{E850}', '\u{E851}', '\u{E852}', '\u{E853}', '\u{E854}', '\u{E855}', '\u{E856}', '\u{E857}', '\u{E858}', '\u{E859}', '\u{E83F}'];
-    pub const CHARGING: [char; 11] = ['\u{E85A}', '\u{E85B}', '\u{E85C}', '\u{E85D}', '\u{E85E}', '\u{E85F}', '\u{E860}', '\u{E861}', '\u{E862}', '\u{E83E}', '\u{EA93}'];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -170,6 +170,32 @@ pub struct Out {
     pub edits: Vec<(Field, Rect, f32)>,
 }
 
+impl Out {
+    /// The same, `z` times as large.
+    fn zoom(&mut self, z: f32) {
+        for s in &mut self.spots {
+            s.r = s.r.scale(z);
+            s.glow = s.glow.map(|g| g * z);
+        }
+        for s in &mut self.sprites {
+            s.r = s.r.scale(z);
+        }
+        if let Some((r, h)) = &mut self.body {
+            (*r, *h) = (r.scale(z), *h * z);
+        }
+        if let Some((r, q)) = &mut self.ring {
+            (*r, *q) = (r.scale(z), *q * z);
+        }
+        if let Some((r, _)) = &mut self.wave {
+            *r = r.scale(z);
+        }
+        if let Some((r, _, s)) = &mut self.marquee {
+            *r = r.scale(z);
+            s.size *= z;
+        }
+    }
+}
+
 pub struct Ui<'a, 'p> {
     pub p: &'a mut Painter<'p>,
     pub st: &'a State,
@@ -198,6 +224,21 @@ pub enum Kind {
 impl<'a, 'p> Ui<'a, 'p> {
     pub fn new(p: &'a mut Painter<'p>, st: &'a State, ctx: Ctx) -> Self {
         Ui { p, st, c: st.pal, out: Out::default(), ctx }
+    }
+    /// The same in other colours.
+    pub fn wearing(self, c: Palette) -> Self {
+        Ui { c, ..self }
+    }
+    /// Let something draw itself `z` times as large, on the whole area. For views without fields.
+    pub fn zoomed(&mut self, z: f32, draw: impl FnOnce(&mut Ui)) {
+        let (st, ctx, c) = (self.st, self.ctx, self.c);
+        let out = &mut self.out;
+        self.p.zoomed(z, |p| {
+            let mut ui = Ui::new(p, st, ctx).wearing(c);
+            draw(&mut ui);
+            *out = ui.out;
+            out.zoom(z);
+        });
     }
     pub fn style(size: f32, weight: u16, color: Color, align: Align) -> TextStyle {
         TextStyle { size, weight, align, color, wrap: false }

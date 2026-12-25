@@ -240,6 +240,8 @@ pub struct Page {
     chrome: Layer,
     size: Rect,
     body: Option<Body>,
+    /// Where the scrolled part begins when it is made.
+    start: f32,
     hover: Option<Frame>,
     ring: Option<Frame>,
     focus: Option<Frame>,
@@ -269,6 +271,7 @@ impl Page {
             chrome,
             size: Rect::default(),
             body: None,
+            start: 0.0,
             hover: None,
             ring: None,
             focus: None,
@@ -319,7 +322,7 @@ impl Page {
                         self.drop_part(&b.frame);
                     }
                     let mut b = Body::new(cx, &self.root, area, total, at.w)?;
-                    b.scroll = was.map_or(0.0, |o| o.scroll).clamp(0.0, b.limit());
+                    b.scroll = was.map_or(std::mem::take(&mut self.start), |o| o.scroll).clamp(0.0, b.limit());
                     b.place(k, STILL)?;
                     self.body = Some(b);
                 }
@@ -827,6 +830,7 @@ impl Surface {
             p.remove(&self.glass);
         }
         let mut next = Page::new(cx, &self.glass)?;
+        next.start = self.page.body.as_ref().map_or(0.0, |b| b.scroll);
         next.paint(cx, &self.glass, &self.what, self.rect)?;
         std::mem::replace(&mut self.page, next).remove(&self.glass);
         Ok(())

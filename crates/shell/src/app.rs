@@ -75,6 +75,8 @@ pub enum Tick {
     Clean,
     Save,
     Restyle,
+    /// The same for the bars only. The window of the settings has nothing to do with them.
+    Dress,
     Display,
     Trim,
     /// The second click of a double click on a tray icon did not come.
@@ -692,6 +694,7 @@ impl App {
             Tick::Clean => crate::update::clean(),
             Tick::Save => self.save(),
             Tick::Restyle => self.restyle(),
+            Tick::Dress => self.dress(false),
             Tick::Display => self.rebuild(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
@@ -1151,8 +1154,11 @@ impl App {
         !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
     }
     pub fn restyle(&mut self) {
+        self.dress(true);
+    }
+    fn dress(&mut self, all: bool) {
         let solid = self.solid();
-        for s in &mut self.screens {
+        for s in self.screens.iter_mut().filter(|s| all || s.desk.is_none()) {
             let wall = self.walls.get(&s.m.id).filter(|_| self.st.cfg.look.glass == Glass::Wallpaper);
             let _ = s.restyle(&self.st, self.motion, solid, wall);
         }
@@ -2014,13 +2020,13 @@ impl App {
             crate::search::pins_changed(&mut self.st);
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify {
-            self.after(Tick::Restyle, 0);
+            self.after(Tick::Dress, 0);
         }
         if (was.bar.top_skin, was.bar.top_shadow) != (now.bar.top_skin, now.bar.top_shadow) {
-            self.after(Tick::Restyle, 0);
+            self.after(Tick::Dress, 0);
         }
         if (was.bar.top_clear, was.bar.dock_clear) != (now.bar.top_clear, now.bar.dock_clear) {
-            self.after(Tick::Restyle, 25);
+            self.after(Tick::Dress, 25);
         }
         self.dirty = topic::ALL;
     }

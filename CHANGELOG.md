@@ -35,6 +35,7 @@ those who use Smooth: what they will notice, in plain words.
 - The home panel scrolls when it is higher than the screen, as with the whole month open. Its end was cut off before.
 - Lists follow the wheel and the fingers at once, and no longer slow down at every notch. The pictures of all apps are loaded before
   Start is opened.
+- A page of the settings stays where it is when something on it is changed.
 - The mark that shows how far a list is scrolled is at the edge of the glass, no longer on top of what is in the list.
 - Menus of programs in the background close when you click somewhere else. Those of Steam stayed.
 - Lists scroll smoothly. Start painted itself again for every icon that arrived while it was moving.

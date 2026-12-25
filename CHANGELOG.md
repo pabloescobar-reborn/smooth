@@ -38,7 +38,8 @@ those who use Smooth: what they will notice, in plain words.
   Start is opened.
 - A page of the settings stays where it is when something on it is changed.
 - The mark that shows how far a list is scrolled is at the edge of the glass, no longer on top of what is in the list.
-- Glass is no longer black while a laptop runs on its battery. Windows has no live blur then, so it shows the wallpaper.
+- Glass is no longer black while a laptop runs on its battery, nor after that. Windows has no live blur then, so it shows the wallpaper, and
+  the live one is back soon after the charger is.
 - Menus of programs in the background close when you click somewhere else. Those of Steam stayed.
 - A window from before no longer jumps to the front at a click on the bar, long after such a menu was closed.
 - Lists scroll smoothly. Start painted itself again for every icon that arrived while it was moving.

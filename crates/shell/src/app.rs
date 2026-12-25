@@ -78,6 +78,8 @@ pub enum Tick {
     /// The same for the bars only. The window of the settings has nothing to do with them.
     Dress,
     Display,
+    /// The windows may have lost their live glass for good.
+    Renew,
     Trim,
     /// The second click of a double click on a tray icon did not come.
     TrayClick,
@@ -697,6 +699,7 @@ impl App {
             Tick::Restyle => self.restyle(),
             Tick::Dress => self.dress(false),
             Tick::Display => self.rebuild(),
+            Tick::Renew => self.renew(),
             Tick::Trim => {
                 if self.shown.panel.is_none() {
                     self.thin_out();
@@ -771,6 +774,7 @@ impl App {
             Ev::Display => self.after(Tick::Display, 400),
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
+                self.later(Tick::Renew, 2000);
                 self.after(Tick::Minute, 0);
                 for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
                     self.later(t, 8000);
@@ -1170,7 +1174,9 @@ impl App {
         let (solid, glass) = (self.solid(), self.glass());
         for s in self.screens.iter_mut().filter(|s| all || s.desk.is_none()) {
             let wall = self.walls.get(&s.m.id).filter(|_| glass == Glass::Wallpaper);
-            let _ = s.restyle(&self.st, self.motion, solid, wall);
+            // Until the picture is there: the live one may be black.
+            let bare = glass == Glass::Wallpaper && wall.is_none();
+            let _ = s.restyle(&self.st, self.motion, solid || bare, wall);
         }
         self.dirty = topic::ALL;
     }
@@ -1226,6 +1232,24 @@ impl App {
         }
         self.start_over();
         let _ = self.to.light.send(power::Cmd::Refresh);
+    }
+    /// Once Windows has stopped the live blur for a window, that one stays black, even with the charger back. A new
+    /// window gets it again, so make new ones, on new devices, as if we had just been started.
+    fn renew(&mut self) {
+        if self.glass() != Glass::Live || self.solid() {
+            return;
+        }
+        let s = &self.shown;
+        let open = s.panel.is_some() || s.menu.is_some() || s.held.is_some() || s.cargo.is_some();
+        let busy = open || !matches!(self.grab, crate::input::Grab::None) || self.taking.is_some();
+        if busy || self.game || !self.visible {
+            return self.later(Tick::Renew, 1500);
+        }
+        if let Ok(g) = Gfx::new() {
+            g.shared.set_family(&self.st.cfg.look.font);
+            self.gfx = g;
+        }
+        self.start_over();
     }
     pub fn start_over(&mut self) {
         (self.shown, self.hover, self.pointer, self.focus) = (Shown::default(), None, None, None);
@@ -1480,6 +1504,8 @@ impl App {
             self.dirty |= topic::POWER;
             if self.glass() != was {
                 self.wallpaper();
+                // Windows needs a moment to turn it on again.
+                self.later(Tick::Renew, 1500);
             }
         }
     }

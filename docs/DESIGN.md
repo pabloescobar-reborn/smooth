@@ -47,6 +47,7 @@ Three backdrops: *live* (blurred windows behind, from the host backdrop brush), 
 cheapest that still looks like glass) and *solid* (also used when Windows is told to show no transparency).
 
 On battery Windows hands out plain black for the live one (seen on 11 26H2), so `App::glass` takes the wallpaper as long as the charger is out.
+A window that went through that stays black with the charger back in, while a new one is fine. Hence `App::renew`, which makes new windows and devices.
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 

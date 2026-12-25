@@ -43,6 +43,12 @@ pub fn to_show(windows: &[isize], active: isize) -> Option<isize> {
     windows.iter().find(|w| **w == active).or(windows.first()).copied()
 }
 
+/// What is left of `tasks` for a screen that shows only its own windows. `pins`: whether pinned apps stay without one.
+pub fn only(tasks: &[Task], pins: bool, here: impl Fn(isize) -> bool) -> Vec<Task> {
+    let own = tasks.iter().map(|t| Task { id: t.id.clone(), windows: t.windows.iter().copied().filter(|w| here(*w)).collect(), pinned: t.pinned });
+    own.filter(|t| !t.windows.is_empty() || pins && t.pinned).collect()
+}
+
 /// Pins first and in their order, then the rest as it was. For when the pins become known after the open windows.
 pub fn pins_first(order: &mut [String], pins: &[String]) {
     order.sort_by_key(|id| pins.iter().position(|p| p == id).unwrap_or(pins.len()));
@@ -233,6 +239,16 @@ mod tests {
         let t = arrange(&mut o, &s(&["a", "c", "b"]), &w[..2], &[]);
         assert_eq!(ids(&t), "xacb");
         assert_eq!(ids(&arrange(&mut o, &s(&["a"]), &w, &s(&["x"]))), "aby");
+    }
+    #[test]
+    fn a_screen_with_only_its_own_windows() {
+        let w = [(1, "x".to_string()), (2, "b".into()), (3, "y".into()), (4, "x".into())];
+        let all = arrange(&mut vec![], &s(&["a", "b"]), &w, &[]);
+        let there = only(&all, false, |h| h == 3 || h == 4);
+        assert_eq!(ids(&there), "xy");
+        assert_eq!(there[0].windows, [4], "not the one on the other screen");
+        let main = only(&all, true, |h| h == 1);
+        assert_eq!((ids(&main).as_str(), main[1].windows.len()), ("abx", 0), "pins stay, without a mark");
     }
     #[test]
     fn a_helper_belongs_to_its_app() {

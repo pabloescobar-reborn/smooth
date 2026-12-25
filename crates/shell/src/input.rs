@@ -1226,8 +1226,10 @@ impl App {
                 self.focus_tray = true;
             }
             Key::App(n, new) => {
-                if let Some(id) = self.st.tasks.get(n).map(|t| t.id.clone()) {
-                    self.act(if new { Act::NewWindow(id) } else { Act::App(id) }, self.keyboard());
+                // Counted along the bar of the main screen, whatever the others show.
+                let at = At { monitor: self.st.main, ..self.keyboard() };
+                if let Some(id) = self.st.tasks_on(at.monitor).get(n).map(|t| t.id.clone()) {
+                    self.act(if new { Act::NewWindow(id) } else { Act::App(id) }, at);
                 }
             }
             Key::VolumeUp => self.volume(2),

@@ -685,3 +685,7 @@ Hide pop-ups while presenting = Ukryj powiadomienia podczas prezentacji
 Keeps alerts, login codes and screenshots off the pill in full screen = Ukrywa powiadomienia, kody i zrzuty w pigułce na pełnym ekranie
 Mute microphone = Wycisz mikrofon
 Unmute microphone = Włącz mikrofon
+Open apps = Otwarte aplikacje
+On the bar of each screen = Na pasku każdego ekranu
+All on main = Wszystko na głównym
+Only its own = Tylko własne

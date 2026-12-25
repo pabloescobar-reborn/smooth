@@ -124,7 +124,7 @@ fn dock(st: &State, sh: &Shared, ctx: &mut Ctx, w: f32) -> Items {
     let place = |k: Island| order.iter().position(|o| *o == k).unwrap_or(0);
     let mid = place(anchor(st));
     // The apps take what the others leave.
-    let n = st.tasks.len();
+    let n = st.tasks_on(ctx.monitor).len();
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
         let k = bar::rel(st, Island::Apps);

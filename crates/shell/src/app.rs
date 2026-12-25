@@ -298,7 +298,7 @@ impl App {
         st.autostart = crate::install::autostart();
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
-            media: media::start(link.post(Msg::Track)),
+            media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
             net: net::start(link.post(Msg::Net)),
             devices: devices::start(link.post(Msg::Devices)),
             notes: notify::start(link.post(Msg::Notes)),
@@ -1124,6 +1124,10 @@ impl App {
         let st = &mut self.st;
         match m {
             Msg::Key(k) => self.key(k),
+            Msg::Players(players) => {
+                st.players = players;
+                self.dirty |= topic::PLAYERS;
+            }
             Msg::Track(t) => {
                 let new = t.as_ref().and_then(|t| t.cover.clone());
                 match new {

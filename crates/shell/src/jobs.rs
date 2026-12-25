@@ -29,6 +29,7 @@ pub enum Msg {
     Songs(String, Option<Vec<Song>>),
     /// The words in a picture.
     Words(Result<String, String>),
+    Players(Vec<os::media::Player>),
     Levels([f32; os::audio::BANDS]),
     Sound(os::audio::Sound),
     Net(os::net::Net),

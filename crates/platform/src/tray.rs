@@ -256,8 +256,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     }
 }
 
-/// Do something that has to reach Explorer's own taskbar. What we ask of it ourselves gets lost on
-/// the way through our window, so that one steps back for a moment.
+/// Do something that has to reach Explorer's own taskbar. Some versions of Windows lose what we ask of it on
+/// the way through our window, so that one steps back for a moment. Waits for Explorer: only for the thread that may.
 pub fn direct<R>(ask: impl FnOnce() -> R) -> R {
     let h = WINDOW.load(Relaxed);
     let to = |z| unsafe {
@@ -331,9 +331,10 @@ pub fn click(i: &Icon, c: Click, x: i32, y: i32) {
         if i.callback == 0 || !IsWindow(Some(hwnd(i.hwnd))).as_bool() {
             return;
         }
-        let mut pid = 0;
-        GetWindowThreadProcessId(hwnd(i.hwnd), Some(&mut pid));
-        let _ = AllowSetForegroundWindow(pid);
+        // Whoever shows the menu has to come to the front, or it does not notice a click elsewhere and stays open. That
+        // may be another process than the one with the icon.
+        crate::util::earn_foreground();
+        let _ = AllowSetForegroundWindow(ASFW_ANY);
         let modern = i.version >= 4;
         let send = |msg: u32| {
             let (w, l) = if modern { (((y as u16 as usize) << 16) | x as u16 as usize, ((i.uid << 16) | msg) as isize) } else { (i.uid as usize, msg as isize) };

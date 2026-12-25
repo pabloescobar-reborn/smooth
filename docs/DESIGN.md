@@ -206,6 +206,8 @@ and gets the blur of the other glass (`Overlay::dress`). Where glass is switched
 
 ## Menus of the notification area
 
+A menu goes when its program is no longer in front, so it must get there first: `tray::click` lets anybody forward, since the menus of Steam come from another process than
+its icon. A click on a bar takes the keyboard from nobody; `App::send_guest_away` gives it back to whoever had it before.
 They belong to other programs, which take the keyboard for them. `App::lent` keeps our panel open meanwhile: it closes when something else comes to the front,
 and gets the keyboard back when the menu goes without opening a window. `Shell_NotifyIconGetRect` asks `Shell_TrayWnd` with a `WM_COPYDATA` of kind 3, once for the
 corner (1) and once for the size (2); `tray::place` answers for the icon that was clicked last.

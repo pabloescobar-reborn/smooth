@@ -199,6 +199,8 @@ pub struct App {
     pub tray_click: Option<(usize, Instant)>,
     /// A background program whose menu is open next to a panel, and since when.
     pub lent: Option<(u32, Instant)>,
+    /// A program in the background was clicked and may have a menu open; whose keyboard it was before.
+    pub guest: Option<isize>,
     /// The island that was clicked to open something.
     pub opener: Option<Island>,
     /// Apps being started, how many windows each had before, and how many hops are left.
@@ -298,6 +300,7 @@ impl App {
             failed: 0,
             tray_click: None,
             lent: None,
+            guest: None,
             opener: None,
             starting: vec![],
             switch_all: vec![],
@@ -470,7 +473,7 @@ impl App {
             self.lent = None;
             return;
         }
-        let theirs = front != 0 && wins::pid(util::hwnd(front)) == pid;
+        let theirs = front != 0 && wins::kin(pid, wins::pid(util::hwnd(front)));
         if front == 0 || self.is_bar(front) {
             // Not there yet.
         } else if theirs && !self.st.owner.contains_key(&wins::root_owner(front)) {

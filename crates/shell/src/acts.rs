@@ -475,6 +475,7 @@ impl App {
             let x = screen.m.x + (at.x * screen.scale).round() as i32;
             let y = screen.m.y + (at.y * screen.scale).round() as i32;
             tray::click(t, c, x, y);
+            self.guest = Some(wins::foreground()).filter(|h| !self.is_bar(*h)).or(self.guest).or(Some(0));
         }
     }
     pub fn copy(&self, t: &str) -> bool {

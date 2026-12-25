@@ -190,6 +190,12 @@ pub fn front(h: isize) {
     }
 }
 
+/// Whether two processes are parts of one program: the same, or a helper in a folder below it, as Steam has for its menus.
+pub fn kin(a: u32, b: u32) -> bool {
+    let folder = |pid| crate::util::process_path(pid).and_then(|p| p.rfind('\\').map(|i| p[..=i].to_lowercase()));
+    a == b || matches!((folder(a), folder(b)), (Some(a), Some(b)) if a.len().min(b.len()) > 3 && !a.contains("\\windows\\") && (a.starts_with(&b) || b.starts_with(&a)))
+}
+
 /// Let whoever wants to come to the front, as far as this is ours to give.
 pub fn let_forward() {
     unsafe {

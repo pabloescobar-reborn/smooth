@@ -345,6 +345,20 @@ impl App {
         }
     }
 
+    /// Clicking on a bar does not take the keyboard from anybody, so the menu of a program in the background would stay
+    /// open. Give the keyboard back to whoever had it before.
+    fn send_guest_away(&mut self, h: isize) {
+        let Some(before) = self.guest.take() else { return };
+        let front = wins::foreground();
+        if front == 0 || front == before || self.is_bar(front) || self.desk().is_some_and(|n| self.screens[n].input == front) || self.st.owner.contains_key(&wins::root_owner(front)) {
+            return;
+        }
+        if self.shown.panel.is_none() && before != 0 && wins::exists(before) {
+            wins::front(before);
+        } else {
+            win::focus(h);
+        }
+    }
     fn press(&mut self, h: isize, button: Button, x: i32, y: i32) {
         let Some(n) = self.index(h) else { return };
         if matches!(self.grab, Grab::Window) {
@@ -360,6 +374,7 @@ impl App {
         self.point(n, Some((x, y)));
         self.hide_tip();
         self.show_focus(None);
+        self.send_guest_away(h);
         let hit = self.screens[n].hit(x, y);
         if self.shown.menu.is_some() && !matches!(hit, Some((Slot::Menu, _))) {
             self.close_menu();

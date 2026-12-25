@@ -1112,7 +1112,7 @@ impl App {
                 self.say(&tr("{} is uninstalled").replace("{}", &name), "");
             }
             Msg::Pins(v) => {
-                st.taskbar_pins = v.iter().map(|p| p.0.clone()).collect();
+                st.taskbar_pins = v.iter().map(|p| p.id.clone()).collect();
                 st.shortcuts = v;
                 self.mend_pins();
                 self.windows();
@@ -1445,7 +1445,9 @@ impl App {
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
         let mut owner = HashMap::new();
         for w in &list {
-            let id = smooth_core::tasks::match_app(&w.aumid, &w.exe, &apps).map(|i| st.apps[i].id.clone()).unwrap_or_else(|| {
+            let own = smooth_core::tasks::own_shortcut(&w.aumid, &st.shortcuts, &apps).map(str::to_string);
+            let app = || smooth_core::tasks::match_app(&w.aumid, &w.exe, &apps).map(|i| st.apps[i].id.clone());
+            let id = own.or_else(app).unwrap_or_else(|| {
                 // A pinned program that is not in the app list goes by its path.
                 if !w.exe.is_empty() {
                     w.exe.clone()

@@ -46,8 +46,8 @@ pub enum Msg {
     Apps(Vec<os::apps::App>),
     /// Installed apps changed on this computer.
     AppsChanged,
-    /// What is pinned to the taskbar: the id and the program.
-    Pins(Vec<(String, String)>),
+    /// What is pinned to the Windows taskbar.
+    Pins(Vec<smooth_core::tasks::Shortcut>),
     Name(String, String),
     Recent(Vec<(String, String)>),
     Files(String, Vec<os::files::Hit>),

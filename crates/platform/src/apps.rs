@@ -3,6 +3,7 @@ use crate::image::{self, Pixels};
 use crate::util::{reg_bytes, reg_keys, reg_text, reg_u32, take};
 use crate::Post;
 use smooth_core::removal::{self, Entries, Entry, Remove};
+use smooth_core::tasks::Shortcut;
 use std::path::{Path, PathBuf};
 use windows::core::*;
 use windows::Win32::Foundation::*;
@@ -315,17 +316,17 @@ pub fn launch(id: &str, admin: bool) -> bool {
     crate::util::run(&if direct { id.to_string() } else { format!("shell:AppsFolder\\{id}") }, "", admin)
 }
 
-/// What is pinned to the Windows taskbar, in its order: the id, and the program if the shortcut only starts one.
-pub fn taskbar_pins() -> Vec<(String, String)> {
+/// What is pinned to the Windows taskbar, in its order.
+pub fn taskbar_pins() -> Vec<Shortcut> {
     let blob = reg_bytes(HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\Taskband", "Favorites").unwrap_or_default();
-    let mut out: Vec<(String, String)> = vec![];
+    let mut out: Vec<Shortcut> = vec![];
     let mut at = 0;
     // Records of: one byte, a length, an item id list. 0xFF ends them.
     while at + 5 <= blob.len() && blob[at] != 0xFF {
         let n = u32::from_le_bytes(blob[at + 1..at + 5].try_into().unwrap()) as usize;
         let Some(list) = blob.get(at + 5..at + 5 + n) else { break };
         if let Some(p) = pin(list) {
-            if !out.iter().any(|o| o.0 == p.0) {
+            if !out.iter().any(|o| o.id == p.id) {
                 out.push(p);
             }
         }
@@ -333,7 +334,7 @@ pub fn taskbar_pins() -> Vec<(String, String)> {
     }
     out
 }
-fn pin(list: &[u8]) -> Option<(String, String)> {
+fn pin(list: &[u8]) -> Option<Shortcut> {
     use windows::Win32::UI::Shell::Common::ITEMIDLIST;
     // Check the chain of lengths before letting the shell walk it.
     let mut at = 0;
@@ -354,12 +355,12 @@ fn pin(list: &[u8]) -> Option<(String, String)> {
         if id.is_empty() {
             id = target.clone();
         }
+        let file = i.GetDisplayName(SIGDN_FILESYSPATH).map(take).unwrap_or_default();
         if id.is_empty() {
-            id = i.GetDisplayName(SIGDN_FILESYSPATH).ok().map(take)?;
+            id = file.clone();
         }
-        // With arguments it can be anything that program does, such as a web page in a window of its own.
         let plain = prop(&i, &PKEY_Link_Arguments).is_empty();
-        Some((id, if plain { target } else { String::new() }))
+        (!id.is_empty()).then_some(Shortcut { id, program: if plain { target } else { String::new() }, file })
     }
 }
 

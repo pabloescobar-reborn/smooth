@@ -927,7 +927,7 @@ impl Config {
         b.sizes.values_mut().for_each(|v| *v = v.clamp(Bar::SIZES.0, Bar::SIZES.1));
         b.resize(Edge::Top, b.top_size);
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
-        if !self.look.accent.is_empty() && Color::parse(&self.look.accent).is_none() {
+        if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
@@ -1123,6 +1123,7 @@ mod tests {
     fn values_are_clamped() {
         let c = Config::parse("[look]\ntint = 9.0\naccent = \"red\"\n[alerts]\nseconds = 0\n");
         assert_eq!((c.look.tint, c.look.accent.as_str(), c.alerts.seconds), (0.95, "", 2));
+        assert_eq!(Config::parse("[look]\naccent = \"windows\"\n").look.accent, "windows");
     }
     #[test]
     fn skip_secrets_keeps_its_default_and_round_trips() {

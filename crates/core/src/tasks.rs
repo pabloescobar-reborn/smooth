@@ -32,6 +32,11 @@ pub fn arrange(order: &mut Vec<String>, pins: &[String], windows: &[(isize, Stri
     order.iter().filter(|id| !hidden.contains(id)).map(|id| Task { id: id.clone(), windows: windows.iter().filter(|w| w.1 == *id).map(|w| w.0).collect(), pinned: pins.contains(id) }).collect()
 }
 
+/// Pins first and in their order, then the rest as it was. For when the pins become known after the open windows.
+pub fn pins_first(order: &mut [String], pins: &[String]) {
+    order.sort_by_key(|id| pins.iter().position(|p| p == id).unwrap_or(pins.len()));
+}
+
 /// Finds the installed app a window belongs to. `apps` are `(id, program behind the shortcut)`.
 pub fn match_app(aumid: &str, exe: &str, apps: &[(&str, &str)]) -> Option<usize> {
     let same = |a: &str, b: &str| a.eq_ignore_ascii_case(b);
@@ -55,23 +60,41 @@ pub fn match_app(aumid: &str, exe: &str, apps: &[(&str, &str)]) -> Option<usize>
     // Launchers that update themselves: `…\Name\Update.exe` or `…\Name\Name.exe` starts `…\Name\app-1.2\Name.exe`.
     let split = |p: &str| p.rfind('\\').map(|i| (p[..=i].to_lowercase(), p[i + 1..].to_lowercase()));
     let (dir, name) = split(exe)?;
-    apps.iter().position(|a| split(a.1).is_some_and(|(d, n)| (n == "update.exe" || n == name) && dir.starts_with(&d)))
+    let same_name = apps.iter().position(|a| split(a.1).is_some_and(|(d, n)| (n == "update.exe" || n == name) && dir.starts_with(&d)));
+    // Games are below the folder of Steam, but they are not Steam.
+    if same_name.is_some() || dir.contains("\\steamapps\\") {
+        return same_name;
+    }
+    // Programs that leave their windows to a helper further down: `…\Steam.exe` to `…\bin\steamwebhelper.exe`,
+    // `…\Name.Launcher.exe` to `…\v1.2\Name.Client.exe`.
+    apps.iter().position(|a| {
+        split(a.1).is_some_and(|(d, n)| {
+            let own = n.trim_end_matches(".exe").trim_end_matches("launcher").trim_end_matches(['.', '-', '_', ' ']);
+            own.len() > 2 && name.starts_with(own) && dir.len() > d.len() && dir.starts_with(&d)
+        })
+    })
 }
 
-/// A shortcut without an app id is pinned by the path of its program, while the windows of that program go by
-/// the id of the installed app. Give such pins that id too, or the app is on the bar twice. Says whether anything changed.
-pub fn settle(pins: &mut Vec<String>, apps: &[(&str, &str)]) -> bool {
-    let was = pins.clone();
-    for p in pins.iter_mut().filter(|p| p.contains(":\\")) {
-        if !apps.iter().any(|a| a.0 == *p) {
-            if let Some(a) = apps.iter().find(|a| a.1.eq_ignore_ascii_case(p)) {
-                *p = a.0.into();
-            }
+/// The pins, with those that cannot be started exchanged for the app they stand for. That is a helper pinned
+/// from its window, or a name that only the shortcut on the taskbar uses. `shortcuts` are what is pinned there,
+/// `(id, program)`. If the program is in no list of apps, it goes by its path. A pin that nobody recognises stays as it is.
+pub fn mend(pins: &[String], shortcuts: &[(String, String)], apps: &[(&str, &str)]) -> Vec<String> {
+    let mut out: Vec<String> = vec![];
+    for p in pins {
+        let known = apps.iter().any(|a| a.0 == p);
+        let exe = if p.contains(":\\") { p } else { shortcuts.iter().find(|s| s.0 == *p).map_or("", |s| &s.1) };
+        let app = if known { None } else { match_app("", exe, apps) };
+        let id = match app {
+            Some(i) => apps[i].0,
+            None if known || exe.is_empty() || apps.is_empty() => p,
+            None => exe,
+        };
+        let id = id.to_string();
+        if !out.contains(&id) {
+            out.push(id);
         }
     }
-    let mut seen = std::collections::HashSet::new();
-    pins.retain(|p| seen.insert(p.clone()));
-    *pins != was
+    out
 }
 
 #[cfg(test)]
@@ -97,20 +120,33 @@ mod tests {
         assert_eq!(ids(&arrange(&mut o, &s(&["a"]), &w, &s(&["x"]))), "aby");
     }
     #[test]
-    fn a_program_pinned_by_its_path_is_one_app() {
-        let apps = [(r"{6D80}\T\Terminal.exe", r"C:\Program Files\T\Terminal.exe"), ("Brave", r"C:\Brave\brave.exe"), (r"D:\own.exe", r"D:\own.exe")];
-        let mut pins = s(&["Brave", r"c:\program files\t\terminal.exe", r"C:\unknown.exe", r"D:\own.exe"]);
-        assert!(settle(&mut pins, &apps));
-        assert_eq!(pins, s(&["Brave", r"{6D80}\T\Terminal.exe", r"C:\unknown.exe", r"D:\own.exe"]));
-        assert!(!settle(&mut pins, &apps));
-        // Its window is now under the pin, not next to it.
-        let of = match_app("", r"C:\Program Files\T\Terminal.exe", &apps).unwrap();
-        let t = arrange(&mut vec![], &pins, &[(1, apps[of].0.into())], &[]);
-        assert_eq!((t.len(), t[1].windows.as_slice(), t[1].pinned), (4, &[1][..], true));
-        // Pinned both ways: once is enough.
-        let mut pins = s(&[r"C:\Brave\brave.exe", "Brave"]);
-        assert!(settle(&mut pins, &apps));
-        assert_eq!(pins, s(&["Brave"]));
+    fn a_helper_belongs_to_its_app() {
+        let apps = [("Steam", r"C:\Steam\steam.exe"), ("Vpn", r"C:\P\Vpn\Vpn.Launcher.exe"), ("Go", r"C:\P\go.exe")];
+        assert_eq!(match_app("", r"C:\Steam\bin\cef\steamwebhelper.exe", &apps), Some(0));
+        assert_eq!(match_app("", r"C:\P\Vpn\v5.1\Vpn.Client.exe", &apps), Some(1));
+        assert_eq!(match_app("", r"C:\Steam\steamapps\common\World\steamworld.exe", &apps), None, "a game is not Steam");
+        assert_eq!(match_app("", r"C:\Steam\steamreport.exe", &apps), None, "next to the app, not below it");
+        assert_eq!(match_app("", r"C:\P\Other\gopher.exe", &apps), None, "too short a name to go by");
+    }
+    #[test]
+    fn pins_that_cannot_be_started_are_exchanged() {
+        let apps = [("Edge", r"C:\Edge\msedge.exe"), ("Steam", r"C:\Steam\steam.exe"), ("Vpn", r"C:\P\Vpn\Vpn.Launcher.exe")];
+        let shortcuts = [("Vpn.Taskbar", r"C:\P\Vpn\Vpn.Launcher.exe"), ("Only.Pinned", r"D:\only.exe"), ("Edge", r"C:\old.exe")];
+        let shortcuts = shortcuts.map(|(id, exe)| (id.to_string(), exe.to_string()));
+        let pins = s(&["Edge", r"C:\Steam\bin\cef\steamwebhelper.exe", "Vpn.Taskbar", "Gone", r"C:\other.exe", "Steam", "Only.Pinned"]);
+        let good = mend(&pins, &shortcuts, &apps);
+        assert_eq!(good, s(&["Edge", "Steam", "Vpn", "Gone", r"C:\other.exe", r"D:\only.exe"]));
+        assert_eq!(mend(&good, &shortcuts, &apps), good);
+        assert_eq!(mend(&pins, &shortcuts, &[]), pins, "before the apps are known");
+    }
+    #[test]
+    fn pins_that_come_late_still_lead() {
+        let w = [(1, "c".to_string()), (2, "x".into()), (3, "a".into())];
+        let mut o = vec![];
+        arrange(&mut o, &[], &w, &[]);
+        let pins = s(&["a", "b", "c"]);
+        pins_first(&mut o, &pins);
+        assert_eq!(ids(&arrange(&mut o, &pins, &w, &[])), "abcx");
     }
     #[test]
     fn whose_window() {

@@ -160,6 +160,7 @@ pub struct App {
     /// Parts of a wheel step not used yet.
     pub turned: i32,
     pub grab: crate::input::Grab,
+    pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
     /// The panel was opened by pointing, so it leaves with the pointer and never takes the keyboard.
     pub soft: bool,
@@ -199,6 +200,8 @@ pub struct App {
     apps_at: Option<Instant>,
     /// About updates, from one run to the next.
     memory: Memory,
+    /// The pins the order of the apps was made for.
+    pins_were: Vec<String>,
     quit: bool,
 }
 
@@ -258,6 +261,7 @@ impl App {
             last: (0, 0),
             turned: 0,
             grab: crate::input::Grab::None,
+            focus_tray: false,
             focus: None,
             soft: false,
             before: 0,
@@ -283,6 +287,7 @@ impl App {
             reveal: false,
             apps_at: None,
             memory: store::load(&crate::update::memory_file()),
+            pins_were: vec![],
             quit: false,
         };
         a.tidy();
@@ -882,6 +887,7 @@ impl App {
             }
             Msg::Apps(v) => {
                 st.apps = v;
+                self.mend_pins();
                 self.windows();
                 self.dirty |= topic::APPS | topic::SEARCH;
             }
@@ -904,7 +910,9 @@ impl App {
                 self.say(&tr("{} is uninstalled").replace("{}", &name), "");
             }
             Msg::Pins(v) => {
-                st.taskbar_pins = v;
+                st.taskbar_pins = v.iter().map(|p| p.0.clone()).collect();
+                st.shortcuts = v;
+                self.mend_pins();
                 self.windows();
             }
             Msg::Name(exe, name) => {
@@ -1099,7 +1107,7 @@ impl App {
                 // Nothing to show, so nobody should have to do without the real one.
                 keys::stop();
                 tray::stop();
-                taskbar::restore();
+                taskbar::give_back(Duration::ZERO);
             }
         }
         self.wallpaper();
@@ -1122,13 +1130,14 @@ impl App {
             keys::stop();
         }
         if on && g.replace_taskbar {
-            if taskbar::hide().is_ok() {
-                self.after(Tick::Cover, 500);
-            }
+            taskbar::hide();
+            self.after(Tick::Cover, 500);
+            // Better before there is a tray host of ours in between, but not at any price.
+            taskbar::finish(Duration::from_millis(300));
             tray::start(self.link.post(Msg::Tray));
         } else if on {
             tray::stop();
-            taskbar::restore();
+            taskbar::give_back(Duration::ZERO);
             self.st.tray.clear();
         }
         self.reserve();
@@ -1150,13 +1159,21 @@ impl App {
         }
     }
 
+    /// Exchange pins that cannot be started for the apps they stand for.
+    fn mend_pins(&mut self) {
+        let st = &mut self.st;
+        let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
+        let mend = |v: &[String]| smooth_core::tasks::mend(v, &st.shortcuts, &apps);
+        let (bar, start) = (st.cfg.bar.pins.as_deref().map(mend), st.cfg.bar.start_pins.as_deref().map(mend));
+        st.taskbar_pins = mend(&st.taskbar_pins);
+        self.set(|c| (c.bar.pins, c.bar.start_pins) = (bar, start));
+    }
+
     /// Read the list of windows and match them with apps.
     pub fn windows(&mut self) {
         let list = self.lister.list();
         let st = &mut self.st;
         let apps: Vec<(&str, &str)> = st.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
-        smooth_core::tasks::settle(&mut st.taskbar_pins, &apps);
-        let own_pins = st.cfg.bar.pins.as_mut().is_some_and(|p| smooth_core::tasks::settle(p, &apps));
         let mut owner = HashMap::new();
         for w in &list {
             let id = smooth_core::tasks::match_app(&w.aumid, &w.exe, &apps).map(|i| st.apps[i].id.clone()).unwrap_or_else(|| {
@@ -1171,6 +1188,12 @@ impl App {
         }
         let pairs: Vec<(isize, String)> = list.iter().map(|w| (w.hwnd, owner[&w.hwnd].clone())).collect();
         let pins = st.pins().to_vec();
+        if st.cfg.bar.pins.is_none() && self.pins_were != pins {
+            // The taskbar's pins arrive after the first look at the windows, and again with better ids. An arrangement
+            // of one's own is in the settings.
+            smooth_core::tasks::pins_first(&mut st.order, &pins);
+            self.pins_were.clone_from(&pins);
+        }
         let tasks = smooth_core::tasks::arrange(&mut st.order, &pins, &pairs, &st.cfg.bar.hidden_apps);
         for id in owner.values() {
             if id.contains(":\\") && !st.apps.iter().any(|a| a.id == *id) && !st.names.contains_key(id) {
@@ -1183,10 +1206,6 @@ impl App {
         }
         st.attention.retain(|h| owner.contains_key(h));
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
-        if own_pins {
-            self.unsaved.config = true;
-            self.after(Tick::Save, 400);
-        }
         self.activated();
         if let Some(p) = &self.passing {
             if let Some(h) = self.st.wins.iter().find(|w| !w.minimized && !p.known.contains(&w.hwnd)).map(|w| w.hwnd) {
@@ -1355,7 +1374,8 @@ impl App {
     pub fn open(&mut self, what: What, monitor: Option<isize>, from: Option<Rect>) {
         self.close_menu();
         self.cancel(Tick::Unhover);
-        let monitor = monitor.unwrap_or_else(|| match &self.shown.panel {
+        // A screen that has just lost its bar cannot show anything.
+        let monitor = monitor.filter(|m| self.screen(*m).is_some()).unwrap_or_else(|| match &self.shown.panel {
             Some(p) => p.monitor,
             None => self.here(),
         });
@@ -1839,7 +1859,7 @@ impl App {
         tray::stop();
         self.screens.clear();
         if !self.run.trial {
-            taskbar::restore();
+            taskbar::give_back(Duration::from_secs(2));
         }
     }
 

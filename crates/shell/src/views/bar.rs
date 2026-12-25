@@ -381,11 +381,28 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.icon(g::CAMERA, 13.0, c.good);
                 f.gap(7.0);
             }
-            f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim });
-            f.gap(8.0);
-            f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text });
-            if let Some(b) = &st.battery {
+            // Each opens its own part. Everything else on the island opens all of it.
+            let own = |f: &mut Flow, glyph: char, col: Color, name: &str, q: Quick| {
+                let more = 4.0 * f.k;
+                f.behind(17.0, |ui, r| {
+                    let s = ui.spot(rect(r.x - more, r.y, r.w + more * 2.0, r.h), name, 9.0, Act::Toggle(What::Quick(q)));
+                    s.alt = Act::Open(What::Menu(Menu::Bar));
+                    s.tip = Some(name.into());
+                });
+                f.icon(glyph, 15.0, col);
                 f.gap(8.0);
+            };
+            // Without Wi-Fi there is nothing to choose from.
+            let (name, q) = if st.net.wifi.is_some() { ("Wi-Fi", Quick::Wifi) } else { (tr("Quick settings"), Quick::Main) };
+            own(f, net_glyph(st), if st.net.online { c.text } else { c.dim }, name, q);
+            if let Some(on) = st.net.bluetooth {
+                own(f, g::BLUETOOTH, if on { c.text } else { c.faint }, "Bluetooth", Quick::Bluetooth);
+            }
+            own(f, volume_glyph(st), if st.sound.muted { c.dim } else { c.text }, tr("Sound"), Quick::Sound);
+            if st.battery.is_none() {
+                f.icon(g::SETTINGS, 14.0, c.text);
+            }
+            if let Some(b) = &st.battery {
                 f.icon(battery_glyph(b), 17.0, if b.percent <= 10 && !b.plugged { c.bad } else { c.text });
                 f.gap(3.0);
                 f.number(&format!("{}%", b.percent), 12.5, 400, c.dim);

@@ -1653,13 +1653,11 @@ impl App {
                 self.st.mode = power::mode();
                 self.st.plans = power::plans();
                 let _ = self.to.light.send(power::Cmd::Refresh);
+                let _ = self.to.net.send(net::Cmd::Refresh);
                 match q {
                     Quick::Wifi | Quick::Bluetooth => {
                         self.forget_password();
                         self.after(Tick::Rescan, 0);
-                    }
-                    Quick::Main => {
-                        let _ = self.to.net.send(net::Cmd::Refresh);
                     }
                     _ => {}
                 }
@@ -1733,9 +1731,9 @@ impl App {
             }
         }
     }
-    /// Whether this is already open, in any of its variants.
+    /// Whether this is already open.
     pub fn is_open(&self, w: &What, monitor: isize) -> bool {
-        self.shown.panel.as_ref().is_some_and(|p| p.monitor == monitor && (p.what == *w || matches!((&p.what, w), (What::Quick(_), What::Quick(_)))))
+        self.shown.panel.as_ref().is_some_and(|p| p.monitor == monitor && p.what == *w)
     }
 
     // Things that happen to the user.

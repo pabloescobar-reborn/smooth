@@ -95,7 +95,7 @@ fn piece(ui: &mut Ui, r: Rect) {
     let head = a.cut_top(26.0);
     let name = tr("Everything on one bar");
     ui.text(name, head, 13.5, 600, c.text);
-    ui.toggle(head, b.top_one, name, Act::Set(Rc::new(|c| c.bar.top_one ^= true)));
+    ui.toggle(head, 0.0, 12.0, b.top_one, name, Act::Set(Rc::new(|c| c.bar.top_one ^= true)));
     a.cut_top(8.0);
     if !b.top_one {
         ui.para(tr("One long bar in the middle of the screen, as long and as high as you like."), a, 12.5, c.dim);

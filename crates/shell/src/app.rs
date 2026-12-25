@@ -183,6 +183,8 @@ pub struct App {
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
+    /// What the place with the focus is called.
+    pub focus_name: String,
     /// The panel was opened by pointing, so it leaves with the pointer and never takes the keyboard.
     pub soft: bool,
     /// The window of the settings has the keyboard.
@@ -299,6 +301,7 @@ impl App {
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,
+            focus_name: String::new(),
             soft: false,
             at_desk: false,
             before: 0,

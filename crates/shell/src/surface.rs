@@ -359,7 +359,8 @@ pub enum Poke {
 pub const LEAP: f32 = 15.0;
 pub const STEP: f32 = 6.0;
 
-/// One content of the glass. When the content becomes something else, a new page fades in.
+/// One content of the glass. Another panel is a new page fading in; another list under the
+/// same chrome keeps this page and cross-fades only the list.
 pub struct Page {
     root: ContainerVisual,
     above: ContainerVisual,
@@ -420,8 +421,17 @@ impl Page {
         }
     }
 
-    /// `at`: the glass' target in units of the interface.
-    fn paint(&mut self, cx: &Cx, glass: &Glass, w: &What, at: Rect) -> Result<()> {
+    /// The list that was there fades out under the new one, then goes.
+    fn retire(&mut self, cx: &Cx, old: Body) -> Result<()> {
+        let out = cx.motion.content_out();
+        fade(&old.frame, None, 0.0, out, Duration::ZERO)?;
+        self.gone.push((self.root.clone(), old.frame.cast()?, Instant::now() + out));
+        Ok(())
+    }
+
+    /// `at`: the glass' target in units of the interface. `swap`: another list under the same
+    /// chrome, so the list cross-fades and starts at its top, however alike the two lists are.
+    fn paint(&mut self, cx: &Cx, glass: &Glass, w: &What, at: Rect, swap: bool) -> Result<()> {
         let k = cx.scale;
         let p = px(at, k);
         if (p.w, p.h) != (self.size.w, self.size.h) {
@@ -444,19 +454,27 @@ impl Page {
         self.sprites(cx)?;
         let (want, start) = (self.out.bodies.clone(), std::mem::take(&mut self.start));
         while self.bodies.len() > want.len() {
-            if let Some(b) = self.bodies.pop() {
-                self.drop_part(&b.frame);
+            match self.bodies.pop() {
+                Some(b) if swap => self.retire(cx, b)?,
+                Some(b) => self.drop_part(&b.frame),
+                None => {}
             }
         }
         for (i, &(area, total)) in want.iter().enumerate() {
-            if let Some(b) = self.bodies.get_mut(i).filter(|b| b.area == area && b.total == total) {
+            if let Some(b) = self.bodies.get_mut(i).filter(|b| !swap && b.area == area && b.total == total) {
                 b.paint(cx, w, true)?;
                 continue;
             }
             // A single one has its mark at the edge of the glass; among several each has to have its own.
             let wide = if want.len() == 1 { at.w } else { area.right() };
             let mut b = Body::new(cx, &self.root, i, area, total, wide)?;
-            let was = (i < self.bodies.len()).then(|| self.bodies.remove(i));
+            let mut was = (i < self.bodies.len()).then(|| self.bodies.remove(i));
+            if swap {
+                fade(&b.frame, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
+                if let Some(o) = was.take() {
+                    self.retire(cx, o)?;
+                }
+            }
             if let Some(o) = &was {
                 self.drop_part(&o.frame);
             }
@@ -468,6 +486,11 @@ impl Page {
                 b.unfold(cx, w, f, (o.area.h, from))?;
             }
             self.bodies.insert(i, b);
+        }
+        if swap {
+            // Places have new numbers: no frame may stay on the place it had.
+            self.hover(cx, None)?;
+            self.focus(cx, w, None)?;
         }
         Ok(())
     }
@@ -897,7 +920,9 @@ impl Page {
 
 pub struct Surface {
     pub what: What,
-    key: String,
+    key: views::Key,
+    /// The list under the chrome changed since anyone asked: places have new numbers.
+    pub swapped: bool,
     pub glass: Glass,
     pub page: Page,
     worn: Palette,
@@ -915,9 +940,9 @@ impl Surface {
         }
         glass.style(style, &cx.pal)?;
         glass.set_anchor(anchor.0, anchor.1)?;
-        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), page: Page::new(cx, &glass)?, worn: cx.pal, glass, old: vec![], rect: r };
+        let mut s = Surface { what: what.clone(), key: views::key(cx.st, what), swapped: false, page: Page::new(cx, &glass)?, worn: cx.pal, glass, old: vec![], rect: r };
         s.glass.move_to(s.shape(cx, r), None)?;
-        s.page.paint(cx, &s.glass, what, r)?;
+        s.page.paint(cx, &s.glass, what, r, false)?;
         Ok(s)
     }
     fn shape(&self, cx: &Cx, r: Rect) -> Shape {
@@ -935,11 +960,19 @@ impl Surface {
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {
         let key = views::key(cx.st, what);
-        let same = self.key == key && (self.what == *what || views::flows(&self.what, what));
+        let mut change = views::change(&self.key, &key);
         let other = self.what != *what;
+        if change == views::Change::InPlace && other && !views::flows(&self.what, what) {
+            change = views::Change::Page;
+        }
         self.what = what.clone();
         let sized = (px(r, cx.scale).w, px(r, cx.scale).h) != (self.page.size.w, self.page.size.h);
-        if !same {
+        if change == views::Change::Content {
+            // The chrome is painted again where it stands; only the list cross-fades.
+            self.key = key;
+            self.swapped = true;
+            self.page.paint(cx, &self.glass, what, r, true)?;
+        } else if change == views::Change::Page {
             self.key = key;
             let ring = self.page.ring.as_ref().and_then(|f| f.at());
             let mut next = Page::new(cx, &self.glass)?;
@@ -953,7 +986,7 @@ impl Surface {
                 self.glass.pin(&next.above, next.size.w, next.size.h)?;
                 next.ring = Some(f);
             }
-            next.paint(cx, &self.glass, what, r)?;
+            next.paint(cx, &self.glass, what, r, false)?;
             let (out, into) = (cx.motion.content_out(), cx.motion.content_in());
             if !into.is_zero() {
                 let (ax, ay) = self.glass.anchor();
@@ -968,7 +1001,7 @@ impl Surface {
             was.leave(out)?;
             self.old.push((was, Instant::now() + out));
         } else if sized || other || dirty & views::topics(what) != 0 {
-            self.page.paint(cx, &self.glass, what, r)?;
+            self.page.paint(cx, &self.glass, what, r, false)?;
         }
         self.rect = r;
         self.glass.move_to(self.shape(cx, r), spring)
@@ -982,7 +1015,7 @@ impl Surface {
         }
         let mut next = Page::new(cx, &self.glass)?;
         next.start = self.page.bodies.iter().map(|b| b.scroll).collect();
-        next.paint(cx, &self.glass, &self.what, self.rect)?;
+        next.paint(cx, &self.glass, &self.what, self.rect, false)?;
         std::mem::replace(&mut self.page, next).remove(&self.glass);
         Ok(())
     }

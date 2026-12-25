@@ -430,7 +430,7 @@ pub fn body(ui: &mut Ui, q: Quick) {
             if let Some(on) = auto {
                 let r = a.cut_top(44.0).inset(4.0, 2.0);
                 ui.text(tr("Connect automatically"), r, 13.0, 400, c.text);
-                ui.toggle(r, on, tr("Connect automatically"), Act::AutoJoin(at.clone(), !on));
+                ui.toggle(r, 0.0, 12.0, on, tr("Connect automatically"), Act::AutoJoin(at.clone(), !on));
                 if w.is_some_and(|w| w.secure) {
                     let mut r = a.cut_top(44.0).inset(4.0, 2.0);
                     let seen = i.and_then(|i| i.password.as_deref());

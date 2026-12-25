@@ -532,3 +532,5 @@ Date = Data
 Only the time = Tylko godzina
 Transparency = Przezroczystość
 How much of what is behind it shows through = Ile widać z tego, co jest pod spodem
+Space around the bar = Odstęp wokół paska
+Above it, and below it before windows begin = Nad nim i pod nim, zanim zaczną się okna

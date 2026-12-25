@@ -1972,7 +1972,7 @@ impl App {
             self.take_over();
             self.look_around();
         }
-        let strips = |c: &Config| [Edge::Bottom, Edge::Top].map(|e| (c.bar.reserves(e), c.bar.hide(e), c.bar.size(e), c.bar.top_height, c.bar.sizes.clone()));
+        let strips = |c: &Config| [Edge::Bottom, Edge::Top].map(|e| (c.bar.reserves(e), c.bar.hide(e), c.bar.size(e), c.bar.top_height, (c.bar.top_fit, c.bar.top_gap), c.bar.sizes.clone()));
         if strips(&was) != strips(&now) {
             // Every maximised window has to follow, so not for each step of a slider.
             self.later(Tick::Reserve, 300);

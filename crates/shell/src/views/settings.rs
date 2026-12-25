@@ -169,6 +169,10 @@ impl List<'_, '_, '_> {
             self.toggle(tr("Everything on one bar"), tr("Always in the middle of the screen"), b.top_one, |c| c.bar.top_one ^= true);
             if b.top_one {
                 self.pick(tr("Place"), "", &fits(b));
+                if b.top_fit == Fit::Float {
+                    let part = (b.top_gap - Bar::GAPS.0) / (Bar::GAPS.1 - Bar::GAPS.0);
+                    self.level(tr("Space around the bar"), tr("Above it, and below it before windows begin"), &format!("{}", b.top_gap), part, Slide::Gap);
+                }
                 for (label, now, v, slide) in measures(b) {
                     if slide != Slide::Length {
                         self.level(label, "", &now, v, slide);

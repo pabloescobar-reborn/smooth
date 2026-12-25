@@ -269,6 +269,8 @@ pub struct Bar {
     pub top_fit: Fit,
     pub top_length: f32,
     pub top_height: f32,
+    /// What is left free above and below it where it floats.
+    pub top_gap: f32,
     pub top_skin: Skin,
     pub top_shadow: bool,
     /// How much of its colour each bar gives up: 0 as it is, 1 only blurred glass.
@@ -418,6 +420,7 @@ impl Default for Bar {
             top_fit: Fit::Float,
             top_length: 0.7,
             top_height: 40.0,
+            top_gap: 6.0,
             top_skin: Skin::Glass,
             top_shadow: true,
             top_clear: 0.0,
@@ -477,6 +480,7 @@ impl Bar {
     /// The same for the bar in one piece: its share of the screen, and its height.
     pub const LENGTHS: (f32, f32) = (0.3, 1.0);
     pub const HEIGHTS: (f32, f32) = (24.0, 72.0);
+    pub const GAPS: (f32, f32) = (0.0, 20.0);
     /// How high an island is at its natural size.
     pub const ISLAND: f32 = 40.0;
     /// What it needs of that on a bar in one piece, where there is no glass of its own around it.
@@ -714,6 +718,7 @@ impl Config {
             (&mut b.dock_size, Bar::SIZES, d.dock_size),
             (&mut b.top_length, Bar::LENGTHS, d.top_length),
             (&mut b.top_height, Bar::HEIGHTS, d.top_height),
+            (&mut b.top_gap, Bar::GAPS, d.top_gap),
         ] {
             *v = if v.is_finite() { v.clamp(least, most) } else { usual };
         }

@@ -3,7 +3,7 @@ use crate::state::State;
 use crate::ui::Ctx;
 use crate::views::bar;
 use smooth_compose::painter::Shared;
-use smooth_core::config::{Edge, Fit, Island, Zone};
+use smooth_core::config::{Bar, Edge, Fit, Island, Zone};
 use smooth_core::layout::{self, cover, fit_apps, grow, landing, make_room, row, zones, Item, Placed};
 use smooth_core::{rect, Rect};
 use std::cmp::Ordering;
@@ -12,8 +12,6 @@ pub const GAP: f32 = 8.0;
 pub const MARGIN: f32 = 8.0;
 /// The bar at the top keeps closer to its edge.
 const TOP_MARGIN: f32 = 5.0;
-/// Around the bar in one piece while it floats.
-const FLOAT: f32 = 6.0;
 /// The most its corners are rounded.
 const ROUND: f32 = 20.0;
 
@@ -43,9 +41,9 @@ fn spacing(st: &State) -> (f32, f32) {
     }
 }
 /// Above the bar in one piece.
-fn drop_of(f: Fit) -> f32 {
-    if f == Fit::Float {
-        FLOAT
+fn drop_of(b: &Bar) -> f32 {
+    if b.top_fit == Fit::Float {
+        b.top_gap
     } else {
         0.0
     }
@@ -56,7 +54,7 @@ pub fn base(st: &State, sh: &Shared, ctx: Ctx) -> Option<Base> {
     if !b.top_one {
         return None;
     }
-    let room = ctx.w - 2.0 * drop_of(b.top_fit);
+    let room = ctx.w - 2.0 * drop_of(b);
     let (gap, pad) = spacing(st);
     let parts = top(st, sh, ctx, room / b.top_size);
     if parts.iter().all(|p| p.is_empty()) {
@@ -64,7 +62,7 @@ pub fn base(st: &State, sh: &Shared, ctx: Ctx) -> Option<Base> {
     }
     let need = (parts.iter().flatten().map(|i| i.w + gap).sum::<f32>() - gap + pad * 2.0) * b.top_size;
     let w = if b.top_fit == Fit::Full { ctx.w } else { ((ctx.w * b.top_length).max(need) / 2.0).ceil() * 2.0 }.min(room);
-    let seen = rect((ctx.w - w) / 2.0, drop_of(b.top_fit), w, b.top_height);
+    let seen = rect((ctx.w - w) / 2.0, drop_of(b), w, b.top_height);
     let radius = (seen.h / 2.0).min(ROUND);
     Some(match b.top_fit {
         Fit::Float => Base { seen, glass: seen, radius },
@@ -83,7 +81,7 @@ fn margin(e: Edge) -> f32 {
 /// How far a bar reaches into the screen, in units of the interface.
 fn depth(st: &State, e: Edge) -> f32 {
     if e == Edge::Top && st.cfg.bar.top_one {
-        return drop_of(st.cfg.bar.top_fit) + st.cfg.bar.top_height;
+        return drop_of(&st.cfg.bar) + st.cfg.bar.top_height;
     }
     (margin(e) + thick(st, e)) * st.cfg.bar.size(e)
 }
@@ -94,7 +92,13 @@ fn thick(st: &State, e: Edge) -> f32 {
 /// The strip kept free for a bar.
 pub fn strip(st: &State, e: Edge) -> f32 {
     if e == Edge::Top && st.cfg.bar.top_one {
-        return depth(st, e) + if st.cfg.bar.top_fit == Fit::Full { 0.0 } else { 4.0 };
+        return depth(st, e)
+            + match st.cfg.bar.top_fit {
+                Fit::Full => 0.0,
+                Fit::Edge => 4.0,
+                // As much as above it.
+                Fit::Float => st.cfg.bar.top_gap,
+            };
     }
     depth(st, e) + (margin(e) - 4.0).max(2.0) * st.cfg.bar.size(e)
 }

@@ -601,6 +601,7 @@ impl App {
                     Edge::Bottom => c.bar.dock_clear = v,
                 })
             }
+            Slide::Gap => self.set(|c| c.bar.top_gap = (Bar::GAPS.0 + (Bar::GAPS.1 - Bar::GAPS.0) * v).round()),
             Slide::Length => self.set(|c| c.bar.top_length = crate::views::arrange::length(v)),
             Slide::Height => self.set(|c| c.bar.set_height(crate::views::arrange::height(v))),
         }

@@ -131,6 +131,8 @@ pub enum Slide {
     /// How long and how high the top bar is in one piece.
     Length,
     Height,
+    /// Around it where it floats.
+    Gap,
     /// How much of its colour a bar gives up.
     Clear(Edge),
 }

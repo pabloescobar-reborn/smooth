@@ -198,6 +198,10 @@ While Windows moves or resizes it, our loop stands still; the ground behind the 
 A panel has one scrolled part at most (`Out::body`). The home panel makes it a list, or everything below the greeting when the screen is too low
 (`home::rolls`). The wheel only starts a spring in the compositor; the highlight stays away until `Tick::Rest`, and pictures that arrive are painted
 together (`Tick::Icons`), never while a list moves. The pictures of all apps are asked for soon after the list of apps is read (`Tick::Preload`) and stay.
+Every notch is a movement of its own, and the list is where all of them together have brought it (`parts::Roller`). To stop a running spring and start
+another costs the compositor a frame, which is a jerk at each notch.
+It sets out with part of that speed, because a spring that starts from rest feels as if it hung behind the hand; a touchpad gets all of it.
+The notches that follow pull more softly (`Motion::scroll`): with the stiff spring of the first one the list hurries and waits at each of them.
 
 ## Transparency of the bars
 

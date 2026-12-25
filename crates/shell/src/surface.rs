@@ -4,12 +4,12 @@ use crate::state::{Field, State, What};
 use crate::ui::{draw_sprite, Ctx, Drawn, Out, Spot, Sprite, Ui};
 use crate::views;
 use smooth_compose::glass::{fade, go, put, scale, zoom};
-use smooth_compose::parts::{glide, roll, soft_edges, Caret, Frame, Lens, Marquee, Wave};
+use smooth_compose::parts::{glide, soft_edges, Caret, Frame, Lens, Marquee, Roller, Wave};
 use smooth_compose::play;
 use smooth_compose::{Gfx, Glass, GlassStyle, Layer, Shape};
 use smooth_core::color::{Color, Palette};
 use smooth_core::{rect, Rect};
-use smooth_motion::{Animated, Motion, Spring};
+use smooth_motion::{Motion, Spring};
 use std::collections::{BTreeMap, HashMap};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -31,6 +31,9 @@ pub struct Cx<'a> {
 }
 
 const TILE: f32 = 480.0;
+/// How a list is pulled along: the spring, and how fast it sets out.
+type Pull = (Option<Spring>, f32);
+const STILL: Pull = (None, 0.0);
 /// How much an icon grows right under the pointer.
 const GROWTH: f32 = 1.4;
 
@@ -48,7 +51,8 @@ pub enum Place {
 
 /// The scrolled part. It is painted in strips, and only the ones near the view exist.
 struct Body {
-    clip: ContainerVisual,
+    /// Holds the window onto the list and, next to it, the mark.
+    frame: ContainerVisual,
     scroller: ContainerVisual,
     strips: BTreeMap<i32, Layer>,
     hover: Frame,
@@ -59,18 +63,20 @@ struct Body {
     area: Rect,
     total: f32,
     scroll: f32,
-    /// Where the list and its mark are on their way, in pixels.
-    moves: [Animated; 2],
+    /// Moves the list and its mark, in pixels.
+    roller: Roller,
     out: Out,
 }
 
 impl Body {
-    fn new(cx: &Cx, host: &ContainerVisual, area: Rect, total: f32) -> Result<Body> {
+    /// `wide`: the width of the whole page.
+    fn new(cx: &Cx, host: &ContainerVisual, area: Rect, total: f32, wide: f32) -> Result<Body> {
         let c = &cx.gfx.compositor;
         let k = cx.scale;
         let a = px(area, k);
-        let clip = c.CreateContainerVisual()?;
-        clip.SetOffset(Vector3 { X: a.x, Y: a.y, Z: 0.0 })?;
+        let (frame, clip) = (c.CreateContainerVisual()?, c.CreateContainerVisual()?);
+        frame.SetOffset(Vector3 { X: a.x, Y: a.y, Z: 0.0 })?;
+        frame.Children()?.InsertAtTop(&clip)?;
         clip.SetSize(Vector2 { X: a.w, Y: a.h })?;
         clip.SetClip(&c.CreateInsetClip()?)?;
         let scroller = c.CreateContainerVisual()?;
@@ -80,9 +86,18 @@ impl Body {
         let thumb = c.CreateSpriteVisual()?;
         thumb.SetBrush(&c.CreateColorBrushWithColor(smooth_compose::glass::ui_color(cx.pal.faint))?)?;
         thumb.SetOpacity(0.0)?;
-        clip.Children()?.InsertAtTop(&thumb)?;
-        host.Children()?.InsertAtTop(&clip)?;
-        Ok(Body { clip, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, moves: [Animated::new(0.0); 2], out: Out::default() })
+        frame.Children()?.InsertAtTop(&thumb)?;
+        host.Children()?.InsertAtTop(&frame)?;
+        // At the edge of the glass, where it covers nothing, if there is any room.
+        let room = wide - area.right();
+        let edge = area.w + if room >= 10.0 { room - 7.0 } else { -4.0 };
+        let long = (area.h * area.h / total.max(1.0)).max(24.0);
+        thumb.SetSize(Vector2 { X: (3.0 * k).round(), Y: long * k })?;
+        put(&thumb, h!("Offset.X"), (edge * k).round())?;
+        let roller = Roller::new(cx.gfx)?;
+        roller.carry(&scroller, 1.0)?;
+        roller.carry(&thumb, (long - area.h) / (total - area.h).max(1.0))?;
+        Ok(Body { frame, scroller, strips: BTreeMap::new(), hover, ring: None, focus: None, caret: None, thumb, area, total, scroll: 0.0, roller, out: Out::default() })
     }
     fn paint(&mut self, cx: &Cx, w: &What, again: bool) -> Result<()> {
         let k = cx.scale;
@@ -160,7 +175,7 @@ impl Body {
     }
     /// Scroll no further than it takes to see all of `r`.
     fn show(&mut self, cx: &Cx, w: &What, r: Rect) -> Result<()> {
-        let spring = cx.motion.follow().map(|s| Spring::new(s.omega, 1.0));
+        let spring = (cx.motion.follow().map(|s| Spring::new(s.omega, 1.0)), 0.0);
         // Clear of the edges, where everything fades. At the top the heading above it comes along.
         const EDGE: f32 = 24.0;
         if r.y < 60.0 {
@@ -176,18 +191,10 @@ impl Body {
     fn limit(&self) -> f32 {
         (self.total - self.area.h).max(0.0)
     }
-    /// Put the mark on the right edge where the scrolling has got to.
-    fn mark(&mut self, k: f32, spring: Option<Spring>) -> Result<()> {
-        let h = (self.area.h * self.area.h / self.total.max(1.0)).max(24.0);
-        let y = (self.area.h - h) * self.scroll / self.limit().max(1.0);
-        self.thumb.SetSize(Vector2 { X: (3.0 * k).round(), Y: h * k })?;
-        put(&self.thumb, h!("Offset.X"), ((self.area.w - 4.0) * k).round())?;
-        roll(&self.thumb, &mut self.moves[1], y * k, spring)
+    fn place(&mut self, k: f32, spring: Pull) -> Result<()> {
+        self.roller.go(-(self.scroll * k).round(), spring)
     }
-    fn place(&mut self, k: f32, spring: Option<Spring>) -> Result<()> {
-        roll(&self.scroller, &mut self.moves[0], -(self.scroll * k).round(), spring)
-    }
-    fn go(&mut self, cx: &Cx, w: &What, to: f32, spring: Option<Spring>) -> Result<()> {
+    fn go(&mut self, cx: &Cx, w: &What, to: f32, spring: Pull) -> Result<()> {
         let to = to.clamp(0.0, self.limit());
         if to == self.scroll {
             return Ok(());
@@ -196,7 +203,6 @@ impl Body {
         self.paint(cx, w, false)?;
         self.place(cx.scale, spring)?;
         // Show for a moment where we are.
-        self.mark(cx.scale, spring)?;
         let a = cx.gfx.compositor.CreateScalarKeyFrameAnimation()?;
         for (t, v) in [(0.1, 1.0), (0.6, 1.0), (1.0, 0.0)] {
             a.InsertKeyFrame(t, v)?;
@@ -310,22 +316,18 @@ impl Page {
                 if self.body.as_ref().is_none_or(|b| b.area != area || b.total != total) {
                     let was = self.body.take();
                     if let Some(b) = &was {
-                        self.drop_part(&b.clip);
+                        self.drop_part(&b.frame);
                     }
-                    let mut b = Body::new(cx, &self.root, area, total)?;
-                    if let Some(old) = was {
-                        b.scroll = old.scroll.clamp(0.0, b.limit());
-                        b.place(k, None)?;
-                    }
-                    // It must be in its place before it is seen for the first time.
-                    b.mark(k, None)?;
+                    let mut b = Body::new(cx, &self.root, area, total, at.w)?;
+                    b.scroll = was.map_or(0.0, |o| o.scroll).clamp(0.0, b.limit());
+                    b.place(k, STILL)?;
                     self.body = Some(b);
                 }
                 self.body.as_mut().unwrap().paint(cx, w, true)?;
             }
             None => {
                 if let Some(b) = self.body.take() {
-                    self.drop_part(&b.clip);
+                    self.drop_part(&b.frame);
                 }
             }
         }
@@ -712,9 +714,9 @@ impl Page {
         }
     }
     /// Returns whether there was anything to scroll. The pointer may be anywhere on the page.
-    pub fn scroll(&mut self, cx: &Cx, w: &What, by: f32, notch: bool) -> Result<bool> {
+    pub fn scroll(&mut self, cx: &Cx, w: &What, by: f32, pull: Pull) -> Result<bool> {
         match self.body.as_mut().filter(|b| b.limit() > 0.0) {
-            Some(b) => b.go(cx, w, b.scroll + by, cx.motion.scroll(notch)).map(|_| true),
+            Some(b) => b.go(cx, w, b.scroll + by, pull).map(|_| true),
             None => Ok(false),
         }
     }

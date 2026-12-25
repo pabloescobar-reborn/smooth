@@ -171,6 +171,8 @@ pub struct App {
     pub last: (i32, i32),
     /// Parts of a wheel step not used yet.
     pub turned: i32,
+    /// When a list was last pulled, and whether by a wheel with notches.
+    pub pulled: Option<(Instant, bool)>,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
@@ -281,6 +283,7 @@ impl App {
             pointer: None,
             last: (0, 0),
             turned: 0,
+            pulled: None,
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,
@@ -413,8 +416,12 @@ impl App {
                 self.dirty = topic::ALL;
             }
             self.aside();
-            let dirty = std::mem::take(&mut self.dirty);
-            self.refresh(dirty);
+            // Numbers can wait until a list has come to rest.
+            let later = if self.waiting(Tick::Rest) { self.dirty & topic::STATS } else { 0 };
+            let dirty = std::mem::replace(&mut self.dirty, later) & !later;
+            if dirty != 0 {
+                self.refresh(dirty);
+            }
         }
         let now = Instant::now();
         let mut next = None::<Instant>;

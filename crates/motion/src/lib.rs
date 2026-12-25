@@ -112,16 +112,6 @@ impl Animated {
         *self = Self { spring, from: x, velocity: v, target, start: now, instant: (x - target).abs() < 1e-4 && v.abs() < 1e-3 };
         v
     }
-    /// The same for something that must not go past its target, such as the end of a list: it is
-    /// never faster than what still comes to rest there. For springs that do not swing.
-    pub fn chase(&mut self, now: Instant, target: f32, spring: Option<Spring>) -> f32 {
-        self.go(now, target, spring);
-        let (way, most) = (target - self.from, self.spring.omega * (target - self.from).abs());
-        if self.velocity * way >= 0.0 {
-            self.velocity = self.velocity.clamp(-most, most);
-        }
-        self.velocity
-    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
@@ -184,8 +174,16 @@ impl Motion {
     }
     /// A list following the wheel. A notch glides, so that several of them become one movement;
     /// the small steps of a touchpad are smooth already and must not lag behind the fingers.
-    pub fn scroll(&self, notch: bool) -> Option<Spring> {
-        (!self.reduced).then(|| Spring::new(if notch { 16.0 } else { 45.0 }, 1.0))
+    /// Also returns how much of its highest speed it sets out with.
+    /// `going`: it is on its way already. The first notch has to be answered at once; those after it are pulled
+    /// more softly, or the list would hurry and wait at every one of them.
+    pub fn scroll(&self, notch: bool, going: bool) -> (Option<Spring>, f32) {
+        let (omega, kick) = match (notch, going) {
+            (true, false) => (28.0, 0.35),
+            (true, true) => (18.0, 0.0),
+            _ => (60.0, 1.0),
+        };
+        ((!self.reduced).then(|| Spring::new(omega, 1.0)), kick)
     }
     pub fn content_in(&self) -> Duration {
         self.time(150.0)
@@ -248,21 +246,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_list_keeps_its_speed_and_stops_at_its_end() {
-        let (start, s) = (Instant::now(), Some(Spring::new(16.0, 1.0)));
-        let at = |ms| start + Duration::from_millis(ms);
-        let mut a = Animated::new(0.0);
-        assert_eq!(a.chase(start, 100.0, s), 0.0);
-        // A second notch while it moves: no slower than before.
-        let speed = a.at(at(60)).1;
-        assert!(speed > 100.0 && (a.chase(at(60), 200.0, s) - speed).abs() < 1.0);
-        // The end is close: not beyond it.
-        let x = a.value(at(120));
-        a.chase(at(120), x + 5.0, s);
-        assert!((120..900).all(|t| a.value(at(t)) <= x + 5.01));
-        // And back at once when the wheel turns the other way.
-        a.chase(at(130), 0.0, s);
-        assert!(a.value(at(900)).abs() < 0.1);
+    fn a_list_sets_out_at_once_and_stops_at_its_end() {
+        let m = Motion { style: Style::Springy, speed: Speed::Normal, reduced: false };
+        for (notch, going) in [(true, false), (true, true), (false, true)] {
+            let (s, kick) = m.scroll(notch, going);
+            let s = s.unwrap();
+            let at = |ms: i32| s.sample(0.0, kick * s.omega * 100.0, 100.0, ms as f32 / 1000.0).0;
+            assert!((0..900).all(|t| at(t) <= 100.01), "never beyond it");
+            assert!(at(600) > 99.5);
+            // Those that follow may take their time.
+            assert!(going && notch || at(30) > 25.0);
+        }
     }
 
     #[test]

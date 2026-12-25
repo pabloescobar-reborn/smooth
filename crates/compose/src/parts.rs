@@ -3,12 +3,12 @@
 use crate::gfx::{Gfx, Layer};
 use crate::glass::{fade, go, put, single, span, ui_color};
 use crate::painter::TextStyle;
-use smooth_motion::{Animated, Spring};
+use smooth_motion::Spring;
 use smooth_shapes::color::Color;
 use smooth_shapes::{rect, Rect};
 use std::cell::Cell;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 use windows::core::*;
 use windows::UI::Composition::*;
 use windows_numerics::{Vector2, Vector3};
@@ -36,19 +36,67 @@ pub fn glide(v: &impl Interface, x: f32, y: f32, on: Option<Spring>) -> Result<(
     }
 }
 
-/// Move a visual up or down, as fast as it is already going. Where it is right now is left to the compositor: what we
-/// know of that is a frame old, and starting from there would show as a jerk.
-pub fn roll(v: &impl Interface, a: &mut Animated, y: f32, on: Option<Spring>) -> Result<()> {
-    let v: Visual = v.cast()?;
-    let now = Instant::now();
-    let speed = a.chase(now, y, on);
-    let Some(s) = on.filter(|_| !a.settled(now)) else { return put(&v, h!("Offset.Y"), y) };
-    let x = v.Compositor()?.CreateSpringScalarAnimation()?;
-    x.SetDampingRatio(s.zeta)?;
-    x.SetPeriod(span(s.period()))?;
-    x.SetInitialVelocity(speed)?;
-    x.SetFinalValue(&single(y)?)?;
-    v.StartAnimation(h!("Offset.Y"), &x)
+/// The place of a list that is scrolled. Every pull is a movement of its own, and the list is where all of them
+/// together have brought it. So nothing that moves is ever stopped to start anew, which takes the compositor a
+/// frame and shows as a jerk at each notch of the wheel.
+pub struct Roller {
+    props: CompositionPropertySet,
+    /// What each of them ends at, and which one is next.
+    ends: [f32; Roller::PULLS],
+    next: usize,
+}
+
+impl Roller {
+    /// By the time the first one's turn comes again it has long come to rest.
+    const PULLS: usize = 16;
+
+    pub fn new(gfx: &Gfx) -> Result<Roller> {
+        let props = gfx.compositor.CreatePropertySet()?;
+        for i in 0..Self::PULLS {
+            props.InsertScalar(&Self::name(i), 0.0)?;
+        }
+        Ok(Roller { props, ends: [0.0; Self::PULLS], next: 0 })
+    }
+    fn name(i: usize) -> HSTRING {
+        HSTRING::from(format!("p{i}"))
+    }
+    /// Let `v` go up and down with the list, `by` times as far.
+    pub fn carry(&self, v: &impl Interface, by: f32) -> Result<()> {
+        let all: Vec<_> = (0..Self::PULLS).map(|i| format!("r.p{i}")).collect();
+        let x = self.props.Compositor()?.CreateExpressionAnimationWithExpression(&HSTRING::from(format!("k * ({})", all.join(" + "))))?;
+        x.SetReferenceParameter(h!("r"), &self.props)?;
+        x.SetScalarParameter(h!("k"), by)?;
+        v.cast::<Visual>()?.StartAnimation(h!("Offset.Y"), &x)
+    }
+    /// Where it is going, in pixels.
+    fn end(&self) -> f32 {
+        self.ends.iter().sum()
+    }
+    /// Pull it to `y`. `kick`: how much of the highest speed that still comes to rest there it sets out with; a spring
+    /// takes its time to start, which feels as if it hung behind the hand.
+    pub fn go(&mut self, y: f32, (on, kick): (Option<Spring>, f32)) -> Result<()> {
+        let Some(s) = on else {
+            for i in 0..Self::PULLS {
+                self.ends[i] = if i == 0 { y } else { 0.0 };
+                self.props.InsertScalar(&Self::name(i), self.ends[i])?;
+                put(&self.props, &Self::name(i), self.ends[i])?;
+            }
+            return Ok(());
+        };
+        let way = y - self.end();
+        if way == 0.0 {
+            return Ok(());
+        }
+        let i = self.next;
+        self.next = (i + 1) % Self::PULLS;
+        self.ends[i] += way;
+        let x = self.props.Compositor()?.CreateSpringScalarAnimation()?;
+        x.SetDampingRatio(s.zeta)?;
+        x.SetPeriod(span(s.period()))?;
+        x.SetInitialVelocity(kick * s.omega * way)?;
+        x.SetFinalValue(&single(self.ends[i])?)?;
+        self.props.StartAnimation(&Self::name(i), &x)
+    }
 }
 
 /// A rounded outline or highlight that glides from place to place.

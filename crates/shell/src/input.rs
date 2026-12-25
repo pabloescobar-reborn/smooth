@@ -697,9 +697,14 @@ impl App {
             return;
         }
         let mut moved = false;
+        let now = Instant::now();
+        let last = self.pulled.filter(|p| now - p.0 < Duration::from_millis(250));
+        // Among the small steps of a touchpad there may be one as large as a notch.
+        let notch = delta % 120 == 0 && last.is_none_or(|p| p.1);
+        self.pulled = Some((now, notch));
         let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
             let what = s.what.clone();
-            moved = s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH, delta % 120 == 0).unwrap_or(false);
+            moved = s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH, cx.motion.scroll(notch, last.is_some())).unwrap_or(false);
             // The highlight would jump from line to line; it comes back once the list is at rest.
             if moved {
                 s.page.hover(cx, None)

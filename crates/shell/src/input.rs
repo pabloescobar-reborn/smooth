@@ -348,9 +348,16 @@ impl App {
     /// Clicking on a bar does not take the keyboard from anybody, so the menu of a program in the background would stay
     /// open. Give the keyboard back to whoever had it before.
     fn send_guest_away(&mut self, h: isize) {
-        let Some(before) = self.guest.take() else { return };
+        let Some((before, pid)) = self.guest.take() else { return };
         let front = wins::foreground();
-        if front == 0 || front == before || self.is_bar(front) || self.desk().is_some_and(|n| self.screens[n].input == front) || self.st.owner.contains_key(&wins::root_owner(front)) {
+        // The menu may be long gone, and somebody else in front.
+        if front == 0
+            || !wins::kin(pid, wins::pid(util::hwnd(front)))
+            || front == before
+            || self.is_bar(front)
+            || self.desk().is_some_and(|n| self.screens[n].input == front)
+            || self.st.owner.contains_key(&wins::root_owner(front))
+        {
             return;
         }
         if self.shown.panel.is_none() && before != 0 && wins::exists(before) {

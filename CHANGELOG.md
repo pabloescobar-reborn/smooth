@@ -40,6 +40,7 @@ those who use Smooth: what they will notice, in plain words.
 - The mark that shows how far a list is scrolled is at the edge of the glass, no longer on top of what is in the list.
 - Glass is no longer black while a laptop runs on its battery. Windows has no live blur then, so it shows the wallpaper.
 - Menus of programs in the background close when you click somewhere else. Those of Steam stayed.
+- A window from before no longer jumps to the front at a click on the bar, long after such a menu was closed.
 - Lists scroll smoothly. Start painted itself again for every icon that arrived while it was moving.
 - The menu of a program in the background no longer closes the quick settings, and programs that ask where their icon is hear where it
   was clicked, not a place on the hidden taskbar.

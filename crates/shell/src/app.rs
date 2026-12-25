@@ -204,7 +204,8 @@ pub struct App {
     /// A background program whose menu is open next to a panel, and since when.
     pub lent: Option<(u32, Instant)>,
     /// A program in the background was clicked and may have a menu open; whose keyboard it was before.
-    pub guest: Option<isize>,
+    /// Which program that was comes second.
+    pub guest: Option<(isize, u32)>,
     /// The island that was clicked to open something.
     pub opener: Option<Island>,
     /// Apps being started, how many windows each had before, and how many hops are left.

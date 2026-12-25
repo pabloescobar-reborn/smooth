@@ -150,6 +150,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "bar-small" => {
             let b = &mut st.cfg.bar;
             (b.top_one, b.top_fit, b.top_height, b.top_size, b.top_skin, b.short_song) = (true, Fit::Full, 26.0, 0.9, Skin::Midnight, true);
+            st.cfg.ai.detail = smooth_core::config::Detail::Numbers;
             st.code = None;
             return Some(vec![]);
         }

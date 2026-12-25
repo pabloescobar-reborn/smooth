@@ -21,6 +21,7 @@ those who use Smooth: what they will notice, in plain words.
   digits they do not have.
 - Each bar has its own transparency, with every theme.
 - A floating bar keeps as much space around it as you like.
+- The numbers of the AI limits are inside their rings.
 - Music on the bar has a button to pause, and the sound dances on its softened cover.
 - An arrow puts the tray icons away and brings them back.
 - The date on the bar can be written in ten ways, before or after the time, or not at all. The clock can do without AM and PM.

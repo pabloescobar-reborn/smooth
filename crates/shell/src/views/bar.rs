@@ -452,13 +452,16 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let shown = cfg.shown(v);
                 f.gap(if any { 12.0 } else { 0.0 });
                 any = true;
-                f.add(20.0, |ui, r| ui.p.ring(r.cx(), r.cy(), 8.5, 3.0, shown, load_color(&c, v), load_track(&c, v)));
-                f.gap(7.0);
                 if cfg.detail == Detail::Names {
                     f.text(&p.name, 12.5, 400, c.dim);
-                    f.gap(5.0);
+                    f.gap(7.0);
                 }
-                f.sized(&percent(shown), "88%", 13.0, 600, c.text);
+                f.add(26.0, |ui, r| {
+                    ui.p.ring(r.cx(), r.cy(), 11.8, 2.2, shown, load_color(&c, v), load_track(&c, v));
+                    // The ring says already that it is a part of something.
+                    let n = percent(shown).replace('%', "");
+                    ui.center(&n, r.center(26.0, 20.0), if n.len() > 2 { 9.0 } else { 11.5 }, 700, c.text);
+                });
             }
             if !any {
                 f.icon(g::BOLT, 14.0, c.dim);

@@ -256,6 +256,21 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
     }
 }
 
+/// Do something that has to reach Explorer's own taskbar. What we ask of it ourselves gets lost on
+/// the way through our window, so that one steps back for a moment.
+pub fn direct<R>(ask: impl FnOnce() -> R) -> R {
+    let h = WINDOW.load(Relaxed);
+    let to = |z| unsafe {
+        if h != 0 {
+            let _ = SetWindowPos(hwnd(h), Some(z), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    };
+    to(HWND_BOTTOM);
+    let r = ask();
+    to(HWND_TOPMOST);
+    r
+}
+
 /// Start collecting icons. Programs are asked to send theirs again.
 pub fn start(post: Post<Event>) {
     if WINDOW.load(Relaxed) != 0 {

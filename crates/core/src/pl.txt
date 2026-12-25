@@ -251,6 +251,8 @@ The bar leaves while a window reaches it. The pill still comes out for notificat
 The pill still comes out for notifications, codes and the volume. = Pigułka i tak wysuwa się przy powiadomieniach, kodach i zmianie głośności.
 Islands = Wyspy
 Magnify icons = Powiększaj ikony
+Middle-click to close an app = Zamykaj aplikację środkowym przyciskiem myszy
+Closes all its windows instead of opening a new one = Zamyka wszystkie jej okna zamiast otwierać nowe
 Show names while pointing = Pokazuj nazwy po wskazaniu
 Hidden from the bar = Ukryte na pasku
 Show again = Pokaż znowu

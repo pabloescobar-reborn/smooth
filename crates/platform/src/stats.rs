@@ -6,9 +6,11 @@ use windows::Win32::Foundation::*;
 use windows::Win32::NetworkManagement::IpHelper::*;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::Diagnostics::ToolHelp::*;
+use windows::Win32::System::Ioctl::*;
 use windows::Win32::System::ProcessStatus::*;
 use windows::Win32::System::SystemInformation::*;
 use windows::Win32::System::Threading::*;
+use windows::Win32::System::IO::DeviceIoControl;
 
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Disk {
@@ -16,6 +18,8 @@ pub struct Disk {
     pub label: String,
     pub free: u64,
     pub total: u64,
+    /// How much of the time the drive it is on was at work, 0–1.
+    pub busy: f32,
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Stats {
@@ -42,6 +46,8 @@ pub struct Sampler {
     gpu: Option<crate::gpu::Gpu>,
     cpu: (u64, u64),
     net: Option<(u64, u64, Instant)>,
+    /// Idle time and clock of each drive, by its number.
+    drives: HashMap<u32, (i64, i64)>,
     /// `(creation_time, kernel + user)` per PID for `top()`.
     per_process: HashMap<u32, (u64, u64)>,
     process_total: u64,
@@ -92,8 +98,21 @@ impl Sampler {
         if self.disks.as_ref().is_none_or(|d| now - d.1 > Duration::from_secs(30)) {
             self.disks = Some((disks(), now));
         }
-        let disks = self.disks.as_ref().map_or(vec![], |d| d.0.clone());
+        let mut disks = self.disks.as_ref().map_or(vec![], |d| d.0.clone());
+        self.activity(&mut disks);
         Stats { gpu, gpu_details, cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
+    }
+
+    /// Partitions of one drive share its activity, as in Task Manager.
+    fn activity(&mut self, disks: &mut [Disk]) {
+        let mut seen = HashMap::new();
+        for d in disks {
+            let Some(n) = drive(d.letter) else { continue };
+            let Some(now) = seen.get(&n).copied().or_else(|| drive_times(n)) else { continue };
+            seen.insert(n, now);
+            d.busy = self.drives.get(&n).map_or(0.0, |was| busy(*was, now));
+        }
+        self.drives = seen;
     }
 
     /// Drop cached per-process timings so reopening the widget starts fresh.
@@ -179,6 +198,32 @@ fn traffic() -> (u64, u64) {
     }
 }
 
+/// The part of the time between two readings of (idle time, clock) that was not idle.
+fn busy(was: (i64, i64), now: (i64, i64)) -> f32 {
+    let (idle, time) = (now.0 - was.0, now.1 - was.1);
+    if time <= 0 {
+        return 0.0;
+    }
+    (1.0 - idle as f64 / time as f64).clamp(0.0, 1.0) as f32
+}
+/// Ask a drive something that needs no rights and does not wake it up.
+fn ask<T: Default>(path: &str, code: u32) -> Option<T> {
+    unsafe {
+        let h = CreateFileW(&HSTRING::from(path), 0, FILE_SHARE_READ | FILE_SHARE_WRITE, None, OPEN_EXISTING, Default::default(), None).ok()?;
+        let (mut out, mut n) = (T::default(), 0u32);
+        let done = DeviceIoControl(h, code, None, 0, Some(&mut out as *mut T as _), size_of::<T>() as u32, Some(&mut n), None);
+        let _ = CloseHandle(h);
+        done.ok().map(|_| out)
+    }
+}
+/// The number of the drive a letter is on. A volume over several drives has none.
+fn drive(letter: char) -> Option<u32> {
+    ask::<STORAGE_DEVICE_NUMBER>(&format!(r"\\.\{letter}:"), IOCTL_STORAGE_GET_DEVICE_NUMBER).map(|d| d.DeviceNumber)
+}
+fn drive_times(n: u32) -> Option<(i64, i64)> {
+    ask::<DISK_PERFORMANCE>(&format!(r"\\.\PhysicalDrive{n}"), IOCTL_DISK_PERFORMANCE).map(|p| (p.IdleTime, p.QueryTime))
+}
+
 /// The letters of the disks that are built in, or behave like it.
 pub(crate) fn fixed() -> Vec<char> {
     const FIXED: u32 = 3;
@@ -195,7 +240,7 @@ pub fn disks() -> Vec<Disk> {
             GetDiskFreeSpaceExW(&root, Some(&mut free), Some(&mut total), None).ok()?;
             let mut b = [0u16; 64];
             let _ = GetVolumeInformationW(&root, Some(&mut b), None, None, None, None);
-            (total > 0).then(|| Disk { letter, label: crate::util::text(&b), free, total })
+            (total > 0).then(|| Disk { letter, label: crate::util::text(&b), free, total, busy: 0.0 })
         })
         .collect()
 }
@@ -214,5 +259,6 @@ mod tests {
         assert!(s.per_process.is_empty());
         assert_eq!(s.process_total, 0);
         assert!(s.top_at.is_none());
+
     }
 }

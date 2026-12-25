@@ -722,14 +722,14 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.night_light = Some(true);
     st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];
     const GB: u64 = 1 << 30;
-    let disk = |letter, label: &str, free, total| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB };
+    let disk = |letter, label: &str, free, total, busy| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB, busy };
     st.stats = os::stats::Stats {
         gpu_details: Default::default(),
         gpu: vec![("3D".into(), 0.62), ("Copy".into(), 0.12)],
         cpu: 0.41,
         mem_used: 27 * GB,
         mem_total: 32 * GB,
-        disks: vec![disk('C', "", 296, 953), disk('D', "Games", 120, 1862)],
+        disks: vec![disk('C', "", 296, 953, 0.23), disk('D', "Games", 120, 1862, 0.04)],
         down: 1.4e6,
         up: 9.2e4,
     };

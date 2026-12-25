@@ -1101,9 +1101,10 @@ impl App {
             }
             Msg::Wallpaper(small, accent, blurred) => {
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
+                let had = !self.walls.is_empty();
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
                 let accent = accent.unwrap_or(smooth_core::color::rgb(0x7aa2f7));
-                let glass = !self.walls.is_empty();
+                let glass = had || !self.walls.is_empty();
                 if accent != st.accent || glass {
                     st.accent = accent;
                     self.look();
@@ -1149,6 +1150,14 @@ impl App {
         };
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
     }
+    /// What the glass is made of now. Without the charger Windows stops blurring what is behind a window and hands
+    /// out plain black instead, which no transparency gets through.
+    fn glass(&self) -> Glass {
+        match self.st.cfg.look.glass {
+            Glass::Live if self.st.battery.is_some_and(|b| !b.plugged || b.saver) => Glass::Wallpaper,
+            g => g,
+        }
+    }
     /// Without transparency in Windows there is nothing to blur.
     fn solid(&self) -> bool {
         !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
@@ -1157,15 +1166,15 @@ impl App {
         self.dress(true);
     }
     fn dress(&mut self, all: bool) {
-        let solid = self.solid();
+        let (solid, glass) = (self.solid(), self.glass());
         for s in self.screens.iter_mut().filter(|s| all || s.desk.is_none()) {
-            let wall = self.walls.get(&s.m.id).filter(|_| self.st.cfg.look.glass == Glass::Wallpaper);
+            let wall = self.walls.get(&s.m.id).filter(|_| glass == Glass::Wallpaper);
             let _ = s.restyle(&self.st, self.motion, solid, wall);
         }
         self.dirty = topic::ALL;
     }
     pub fn wallpaper(&self) {
-        let v = if self.st.cfg.look.glass == Glass::Wallpaper { self.bars().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
+        let v = if self.glass() == Glass::Wallpaper { self.bars().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
         let main = self.screens.first().map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
         jobs::wallpaper(&self.link, main, v);
     }
@@ -1465,8 +1474,12 @@ impl App {
     fn power(&mut self) {
         let b = power::battery();
         if b != self.st.battery {
+            let was = self.glass();
             self.st.battery = b;
             self.dirty |= topic::POWER;
+            if self.glass() != was {
+                self.wallpaper();
+            }
         }
     }
     /// Give the time since the last look to the app that was in front, unless nobody was there.

@@ -640,7 +640,7 @@ impl App {
                 }
             }
             Tick::Reveal => {
-                let called = |s: &Overlay, e: Edge| s.side(e) != Side::Here && s.has(e) && self.depth(s, e).is_some_and(|d| d <= 3);
+                let called = |s: &Overlay, e: Edge| s.side(e) != Side::Here && s.has(e) && self.at_edge(s, e);
                 let found = self.screens.iter().filter(|s| !self.covered.contains(&s.m.id)).find_map(|s| Some((s.m.id, *Edge::ALL.iter().find(|e| called(s, **e))?)));
                 if found.is_some() {
                     self.revealed = found;
@@ -1600,6 +1600,9 @@ impl App {
     fn along(&self, s: &Overlay) -> Option<f32> {
         let (x, y) = self.pointer();
         (util::monitor_at(x, y) == s.m.id).then(|| s.point(x - s.m.x, 0).0)
+    }
+    pub fn at_edge(&self, s: &Overlay, e: Edge) -> bool {
+        self.depth(s, e).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0))
     }
     fn near(&self, s: &Overlay, e: Edge) -> bool {
         self.depth(s, e).is_some_and(|d| (d as f32) < (crate::layout::strip(&self.st, e) + 34.0).max(80.0) * s.scale)

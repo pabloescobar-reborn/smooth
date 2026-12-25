@@ -781,10 +781,11 @@ impl Overlay {
         }
         let k = self.scale;
         let mut v: Vec<_> = vec![];
-        for (e, y) in [(Edge::Bottom, self.m.h - 2), (Edge::Top, 0)] {
+        let strip = (2.0 * k).round().max(2.0) as i32;
+        for (e, y) in [(Edge::Bottom, self.m.h - strip), (Edge::Top, 0)] {
             // A thread at the edge brings the bar back.
             if self.side(e) != Side::Here && !self.kept_off && self.has(e) {
-                v.push((0, y, self.m.w, y + 2, 0));
+                v.push((0, y, self.m.w, y + strip, 0));
             }
         }
         if let Some(b) = self.base.filter(|_| self.side(Edge::Top) == Side::Here) {
@@ -973,6 +974,9 @@ impl Overlay {
         if self.gone() {
             // Gone from the screen altogether, so the system can hand it to the video or the game.
             self.hide_at = Some(Instant::now() + time + Duration::from_millis(60));
+            if !self.kept_off && self.desk.is_none() {
+                win::raise(self.input);
+            }
         } else if nothing {
             self.wake();
         }
@@ -1131,6 +1135,8 @@ impl Overlay {
     pub fn raise(&self) {
         if !self.gone() && self.desk.is_none() {
             win::raise(self.show);
+            win::raise(self.input);
+        } else if !self.kept_off && self.desk.is_none() {
             win::raise(self.input);
         }
     }

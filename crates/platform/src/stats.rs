@@ -1,5 +1,5 @@
 //! Processor, memory, disks, network traffic. Read only while something shows them.
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::NetworkManagement::IpHelper::*;
@@ -40,6 +40,8 @@ pub struct Sampler {
     net: Option<(u64, u64, Instant)>,
     per_process: std::collections::HashMap<u32, u64>,
     process_total: u64,
+    /// Asking a drive may wake it, and it does not fill up in seconds.
+    disks: Option<(Vec<Disk>, Instant)>,
 }
 
 fn ft(t: FILETIME) -> u64 {
@@ -72,7 +74,11 @@ impl Sampler {
             (down, up) = (rx.saturating_sub(r0) as f64 / s, tx.saturating_sub(t0) as f64 / s);
         }
         self.net = Some((rx, tx, now));
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: disks(), down, up }
+        if self.disks.as_ref().is_none_or(|d| now - d.1 > Duration::from_secs(30)) {
+            self.disks = Some((disks(), now));
+        }
+        let disks = self.disks.as_ref().map_or(vec![], |d| d.0.clone());
+        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
     }
 
     /// The hungriest programs, processes of one program added together.

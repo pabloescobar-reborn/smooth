@@ -110,6 +110,16 @@ fn items(st: &State, m: &Menu) -> Vec<Option<Item>> {
             i(g::POWER, tr("Shut down"), Act::Session(Session::ShutDown)),
         ],
         Menu::Tray(pid) => vec![bad(g::STOP, tr("End task"), Act::EndProcess(*pid))],
+        Menu::Wifi(ssid) => {
+            let Some(w) = st.net.networks.iter().find(|w| w.ssid == *ssid) else { return vec![] };
+            let mut v = vec![if w.connected { i(g::CLOSE, tr("Disconnect"), Act::Disconnect) } else { i(g::WIFI[4], tr("Connect"), Act::Connect(ssid.clone(), w.secure && !w.known)) }];
+            v.push(i(g::SETTINGS, if w.connected { tr("Settings and DNS") } else { tr("Settings") }, Act::Network(ssid.clone())));
+            if w.known {
+                v.push(None);
+                v.push(bad(g::DELETE, tr("Forget"), Act::Forget(ssid.clone())));
+            }
+            v
+        }
         Menu::Stash(id) => {
             let Some(x) = st.stash.items.iter().find(|i| i.id == *id) else { return vec![] };
             let mut v = vec![

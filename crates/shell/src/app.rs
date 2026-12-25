@@ -49,6 +49,8 @@ pub enum Tick {
     Unhover,
     /// Nothing has come of what was started.
     Passing,
+    /// Has the Start menu of Windows made way for ours?
+    Claim,
     /// Put what was chosen where the user was writing.
     Paste,
     /// The picture of a screenshot reaches the pill.
@@ -188,6 +190,9 @@ pub struct App {
     before: isize,
     active: bool,
     passing: Option<Passing>,
+    /// While ours takes the place of the Start menu of Windows: how often the keyboard was asked for, and for how many
+    /// looks in a row it has been here.
+    pub claiming: Option<(u32, u32)>,
     // The world outside.
     /// Screens covered by something that is full screen, and those where a window reaches the bar.
     pub covered: Vec<isize>,
@@ -296,6 +301,7 @@ impl App {
             at_desk: false,
             before: 0,
             passing: None,
+            claiming: None,
             active: false,
             covered: vec![],
             reached: vec![],
@@ -339,6 +345,9 @@ impl App {
             a.at(t, now);
         }
         a.arrived();
+        if !run.trial {
+            util::thread("autostart", crate::install::mend_autostart);
+        }
         if !a.st.cfg.general.welcomed && !run.hands_off {
             a.open(What::Welcome(0), None, None);
         }
@@ -612,10 +621,12 @@ impl App {
                     }
                 }
             }
+            Tick::Claim => self.claim(),
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
-                self.after(Tick::Look, 2000);
+                // Nobody sees the bars while the screen is off.
+                self.after(Tick::Look, if self.visible { 2000 } else { 20_000 });
             }
             Tick::Cover => taskbar::cover(),
             Tick::Tip => self.show_tip(),
@@ -671,6 +682,7 @@ impl App {
                     self.after(Tick::Github, 60 * 60_000);
                 }
             }
+            Tick::Limits if !self.visible => self.after(Tick::Limits, 600_000),
             Tick::Limits => {
                 jobs::limits(&self.link, &self.st.cfg.ai);
                 self.after(Tick::Limits, if self.st.cfg.bar.zone_of(Island::Ai).is_some() { 60_000 } else { 600_000 });
@@ -703,6 +715,8 @@ impl App {
             Tick::Trim => {
                 if self.shown.panel.is_none() {
                     self.thin_out();
+                    // Pictures of files and wallpapers are only looked at in panels, and are read again in no time.
+                    self.st.icons.borrow_mut().retain(|k, _| !k.starts_with("preview:") && !k.starts_with("wall:"));
                     self.gfx.trim();
                     util::give_back();
                 }
@@ -735,6 +749,9 @@ impl App {
                     self.lent = None;
                 } else if self.lent.is_some() {
                     return;
+                } else if self.claiming.is_some() {
+                    // That was the menu of Windows giving the keyboard back to the program before it.
+                    return self.after(Tick::Claim, 0);
                 }
                 if self.desk().is_some_and(|n| self.screens[n].input == h) {
                     self.at_desk = on;
@@ -785,6 +802,10 @@ impl App {
                 self.screen_time();
                 self.visible = on;
                 self.dirty |= topic::CLOCK;
+                if on {
+                    self.after(Tick::Look, 0);
+                    self.after(Tick::Limits, 1000);
+                }
             }
             Ev::Power => self.power(),
             Ev::Explorer => {
@@ -844,7 +865,29 @@ impl App {
                 }
             }
         }
-        self.after(Tick::Windows, 40);
+        // Some programs change their title many times a second.
+        const REDRAW: u32 = 6;
+        self.after(Tick::Windows, if code == REDRAW { 400 } else { 40 });
+    }
+    /// The Start menu of Windows lies above everything and keeps the keyboard until it is closed. While it does that,
+    /// the keyboard can be had; once a program that runs as administrator has it back, no longer.
+    fn claim(&mut self) {
+        let Some((asked, here)) = self.claiming.take() else { return };
+        let Some(h) = self.shown.panel.as_ref().filter(|p| p.what == What::Start).and_then(|p| self.screen(p.monitor)).map(|s| s.input) else { return };
+        if self.run.hands_off || asked >= 60 || here >= 14 {
+            return;
+        }
+        if wins::foreground() == h {
+            self.claiming = Some((asked, here + 1));
+        } else {
+            // It may not have been listening yet when it had just come.
+            if asked.is_multiple_of(6) && wins::start_in_front() {
+                keys::escape();
+            }
+            win::focus(h);
+            self.claiming = Some((asked + 1, 0));
+        }
+        self.after(Tick::Claim, 15);
     }
     /// Something is about to be started: its window is to have the keyboard.
     pub fn expect(&mut self) {
@@ -967,6 +1010,16 @@ impl App {
             Msg::Tray(e) => self.tray(e),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Moved) => self.after(Tick::Look, 60),
+            Msg::Windows(wins::Change::Start(before)) => {
+                // The Windows key was pressed where we could not see it: in front of a program that runs as
+                // administrator.
+                if keys::WIN.load(Relaxed) && !self.game && self.panel() != Some(&What::Start) {
+                    self.open(What::Start, Some(self.here()), None);
+                    self.before = before;
+                    self.claiming = Some((0, 0));
+                    self.claim();
+                }
+            }
             Msg::Windows(wins::Change::Taskbar) => {
                 if !self.run.trial {
                     taskbar::cover();
@@ -1036,13 +1089,23 @@ impl App {
                 self.mend_pins();
                 self.windows();
             }
+            Msg::Dns(name, ok) => {
+                if ok {
+                    self.say(tr("DNS changed"), &name);
+                } else {
+                    self.say(tr("DNS was not changed"), tr("Windows needs your permission for that"));
+                }
+                let _ = self.to.net.send(net::Cmd::Refresh);
+            }
             Msg::Name(exe, name) => {
                 st.names.insert(exe, name);
                 self.dirty |= topic::APPS | topic::STATS;
             }
             Msg::Recent(v) => {
-                st.recent = v;
-                self.dirty |= topic::SEARCH;
+                if st.recent != v {
+                    st.recent = v;
+                    self.dirty |= topic::SEARCH;
+                }
             }
             Msg::Files(q, v) => {
                 if st.draft(Field::Search).trim() == q {
@@ -1361,7 +1424,10 @@ impl App {
                 jobs::describe(&self.link, id.clone());
             }
         }
-        if tasks != st.tasks || list != st.wins {
+        // The bars show no titles, only what opens above them does.
+        let same = |a: &wins::Win, b: &wins::Win| a.hwnd == b.hwnd && a.minimized == b.minimized && a.monitor == b.monitor && a.aumid == b.aumid && a.exe == b.exe;
+        let open = self.shown.panel.is_some() || self.shown.cargo.is_some();
+        if tasks != st.tasks || list.len() != st.wins.len() || !list.iter().zip(&st.wins).all(|(a, b)| same(a, b) && (!open || a.title == b.title)) {
             self.dirty |= topic::APPS;
         }
         st.attention.retain(|h| owner.contains_key(h));
@@ -1686,6 +1752,11 @@ impl App {
                         self.forget_password();
                         self.after(Tick::Rescan, 0);
                     }
+                    Quick::Network => {
+                        self.st.net.info = None;
+                        self.st.drafts.insert(Field::Dns, TextBox::default());
+                        let _ = self.to.net.send(net::Cmd::Look(Some(self.st.wifi_at.clone())));
+                    }
                     _ => {}
                 }
             }
@@ -1735,7 +1806,12 @@ impl App {
     }
     pub fn forget_password(&mut self) {
         self.st.wifi_ask = None;
+        self.st.peek = false;
         self.st.drafts.remove(&Field::WifiPassword);
+        if !std::mem::take(&mut self.st.wifi_at).is_empty() {
+            self.st.net.info = None;
+            let _ = self.to.net.send(net::Cmd::Look(None));
+        }
     }
     pub fn close_menu(&mut self) {
         if self.shown.menu.take().is_some() {

@@ -68,7 +68,7 @@ pub fn draw(ui: &mut Ui, p: Page) {
         rows(&mut l, p);
         1e5 - l.a.h
     };
-    ui.out.body = Some((a, h + 12.0));
+    ui.scrolls(a, h + 12.0);
 }
 
 pub fn body(ui: &mut Ui, p: Page) {

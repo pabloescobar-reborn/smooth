@@ -39,6 +39,7 @@ pub mod g {
     pub const RIGHT: char = '\u{E76C}';
     pub const LEFT: char = '\u{E76B}';
     pub const DOWN: char = '\u{E70D}';
+    pub const UP: char = '\u{E70E}';
     pub const BACK: char = '\u{E72B}';
     pub const FOLDER: char = '\u{E8B7}';
     pub const FILE: char = '\u{E8A5}';
@@ -73,6 +74,7 @@ pub mod g {
     pub const CODE: char = '\u{E943}';
     pub const HOME: char = '\u{E80F}';
     pub const HIDE: char = '\u{ED1A}';
+    pub const EYE: char = '\u{E7B3}';
     pub const WINDOW: char = '\u{E8A7}';
     pub const FOCUS: char = '\u{F272}';
     pub const TODO: char = '\u{E9D5}';
@@ -152,12 +154,24 @@ impl PartialEq for Drawn {
     }
 }
 
+/// Something in a scrolled part that opens and closes, as the weeks around the one on show do.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Fold {
+    pub open: bool,
+    /// Where it begins, and how high it is when it is open.
+    pub y: f32,
+    pub full: f32,
+    /// What is left of it otherwise: from where in it, and how high.
+    pub part: (f32, f32),
+}
+
 /// Everything a view declares besides what it paints.
 #[derive(Default, Clone)]
 pub struct Out {
     pub spots: Vec<Spot>,
-    /// Where the scrolled part goes and how tall it is.
-    pub body: Option<(Rect, f32)>,
+    /// Where the scrolled parts go and how tall each of them is.
+    pub bodies: Vec<(Rect, f32)>,
+    pub fold: Option<Fold>,
     pub caret: Option<Rect>,
     /// The selection frame; it glides between places.
     pub ring: Option<(Rect, f32)>,
@@ -180,7 +194,7 @@ impl Out {
         for s in &mut self.sprites {
             s.r = s.r.scale(z);
         }
-        if let Some((r, h)) = &mut self.body {
+        for (r, h) in &mut self.bodies {
             (*r, *h) = (r.scale(z), *h * z);
         }
         if let Some((r, q)) = &mut self.ring {
@@ -202,6 +216,8 @@ pub struct Ui<'a, 'p> {
     pub c: Palette,
     pub out: Out,
     pub ctx: Ctx,
+    /// Paint what can be unfolded as if it were, whatever the state says.
+    pub unfold: bool,
 }
 
 /// What depends on the screen the view is on.
@@ -223,7 +239,11 @@ pub enum Kind {
 
 impl<'a, 'p> Ui<'a, 'p> {
     pub fn new(p: &'a mut Painter<'p>, st: &'a State, ctx: Ctx) -> Self {
-        Ui { p, st, c: st.pal, out: Out::default(), ctx }
+        Ui { p, st, c: st.pal, out: Out::default(), ctx, unfold: false }
+    }
+    /// A part that is scrolled by itself: where it goes, and how tall all of it is.
+    pub fn scrolls(&mut self, r: Rect, tall: f32) {
+        self.out.bodies.push((r, tall));
     }
     /// The same in other colours.
     pub fn wearing(self, c: Palette) -> Self {
@@ -357,7 +377,7 @@ impl<'a, 'p> Ui<'a, 'p> {
         let empty = Default::default();
         let t = self.st.drafts.get(&f).unwrap_or(&empty);
         let on = self.st.field == Some(f);
-        let secret = f == Field::WifiPassword;
+        let secret = self.st.dots(f);
         let mask = |s: String| if secret { "•".repeat(s.chars().count()) } else { s };
         let shown = mask(t.text.clone());
         if shown.is_empty() {

@@ -145,7 +145,7 @@ impl Lister {
 }
 
 pub fn foreground() -> isize {
-    unsafe { id(GetForegroundWindow()) }
+    crate::keys::behind(unsafe { id(GetForegroundWindow()) })
 }
 /// The window itself, or the main one if it is a dialog of it.
 pub fn root_owner(h: isize) -> isize {
@@ -403,6 +403,20 @@ pub enum Change {
     Moved,
     /// A taskbar window of Explorer was shown.
     Taskbar,
+    /// The Start menu of Windows, or its search, has come to the front; who was there before.
+    Start(isize),
+}
+/// The programs both of them belong to.
+fn is_start(h: HWND) -> bool {
+    crate::util::process_path(pid(h)).is_some_and(|p| {
+        let p = p.to_lowercase();
+        p.ends_with("\\startmenuexperiencehost.exe") || p.ends_with("\\searchhost.exe")
+    })
+}
+
+/// Is the Start menu of Windows, or its search, in front?
+pub fn start_in_front() -> bool {
+    is_start(unsafe { GetForegroundWindow() })
 }
 
 /// Report `Change::Moved` as well.
@@ -415,6 +429,7 @@ thread_local! {
     static FOLLOWED: Cell<Option<HWINEVENTHOOK>> = const { Cell::new(None) };
     static MOVED: Cell<Option<Instant>> = const { Cell::new(None) };
     static SHOWN: Cell<Option<Instant>> = const { Cell::new(None) };
+    static FRONT: Cell<isize> = const { Cell::new(0) };
 }
 
 /// Watch for what the shell hook does not report. Runs on its own thread; costs nothing while nothing happens.
@@ -424,7 +439,13 @@ pub fn watch(post: Post<Change>) {
             return;
         }
         let what = match ev {
-            EVENT_SYSTEM_FOREGROUND => return follow(h),
+            EVENT_SYSTEM_FOREGROUND => {
+                follow(h);
+                if !is_start(h) {
+                    return FRONT.set(h.0 as isize);
+                }
+                Change::Start(FRONT.get())
+            }
             EVENT_SYSTEM_MOVESIZEEND if !FOLLOW.load(Relaxed) => return,
             EVENT_SYSTEM_MOVESIZEEND => Change::Moved,
             EVENT_OBJECT_LOCATIONCHANGE => {
@@ -481,7 +502,9 @@ pub fn watch(post: Post<Change>) {
         ] {
             SetWinEventHook(a, b, None, Some(hook), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         }
-        follow(GetForegroundWindow());
+        let front = GetForegroundWindow();
+        FRONT.set(front.0 as isize);
+        follow(front);
         let mut m = MSG::default();
         while GetMessageW(&mut m, None, 0, 0).as_bool() {
             DispatchMessageW(&m);

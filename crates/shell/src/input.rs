@@ -36,6 +36,8 @@ pub enum Grab {
     /// The slider and its box, and whether it is one of the thick ones.
     Slide(Slide, Rect, bool),
     Text(Field, Slot),
+    /// The mark beside a list: which list, and where the mark was taken hold of.
+    Scroll(Slot, (usize, f32)),
     /// An app being moved along the bar.
     App(String, isize),
     /// An island, and how far its middle is from the pointer.
@@ -76,6 +78,8 @@ impl App {
             // Letting go ourselves also reports this, perhaps after the next press.
             Ev::Lost if !win::captured() => self.let_go(),
             Ev::Wheel(h, d, x, y) => self.wheel(h, d, x, y),
+            // Our own Escape, meant for the menu of Windows.
+            Ev::Key(k) if k == VK_ESCAPE.0 && self.claiming.is_some() => {}
             Ev::Key(k) => self.key_down(k),
             Ev::Char(c) => self.typed(c),
             _ => {}
@@ -175,6 +179,10 @@ impl App {
             Grab::Text(f, slot) => {
                 let (f, slot) = (*f, *slot);
                 self.place_caret(n, slot, f, x, true);
+            }
+            Grab::Scroll(slot, bar) => {
+                let (slot, bar) = (*slot, *bar);
+                self.pull_bar(n, slot, bar, y);
             }
             Grab::App(..) => self.drag_app(n, x),
             Grab::Island(i, (dx, dy)) => {
@@ -408,6 +416,12 @@ impl App {
             }
             return;
         }
+        let bar = self.screens[n].surface(slot).and_then(|s| s.page.take_bar(x - s.rect.x, y - s.rect.y)).filter(|_| button == Button::Left);
+        if let Some(bar) = bar {
+            win::capture(Some(h));
+            self.grab = Grab::Scroll(slot, bar);
+            return self.pull_bar(n, slot, bar, y);
+        }
         let Some((spot, r)) = place.and_then(|p| self.screens[n].spot(slot, p)).map(|(s, r)| (s.clone(), r)) else {
             // On an empty part of the bar the right button still means the bar's menu.
             if self.is_island(n, slot) && button == Button::Right {
@@ -442,6 +456,14 @@ impl App {
                 Grab::Press { win: h, slot, place, label: spot.label.clone(), button, x, y, drag: spot.drag.clone(), take: spot.take }
             }
         };
+    }
+    fn pull_bar(&mut self, n: usize, slot: Slot, bar: (usize, f32), y: f32) {
+        self.hide_tip();
+        let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
+            let what = s.what.clone();
+            s.page.hover(cx, None)?;
+            s.page.pull_bar(cx, &what, bar, y - s.rect.y)
+        });
     }
     /// What was pressed gives way and lights up at that point; `None` when it is let go.
     fn feel(&mut self, n: usize, slot: Slot, place: Place, at: Option<(f32, f32)>) {
@@ -554,7 +576,7 @@ impl App {
                 self.shown.cargo = None;
                 self.dirty |= topic::VIEW;
             }
-            Grab::Text(..) => {}
+            Grab::Text(..) | Grab::Scroll(..) => {}
         }
     }
 
@@ -711,7 +733,8 @@ impl App {
         self.pulled = Some((now, notch));
         let _ = self.screens[n].with(&self.st, self.motion, slot, |cx, s| {
             let what = s.what.clone();
-            moved = s.page.scroll(cx, &what, -delta as f32 / 120.0 * NOTCH, cx.motion.scroll(notch, last.is_some())).unwrap_or(false);
+            let at = (x - s.rect.x, y - s.rect.y);
+            moved = s.page.scroll(cx, &what, at, -delta as f32 / 120.0 * NOTCH, cx.motion.scroll(notch, last.is_some())).unwrap_or(false);
             // The highlight would jump from line to line; it comes back once the list is at rest.
             if moved {
                 s.page.hover(cx, None)
@@ -772,9 +795,9 @@ impl App {
     }
     fn place_caret(&mut self, n: usize, slot: Slot, f: Field, x: f32, select: bool) {
         let Some((left, size)) = self.screens[n].surface(slot).and_then(|s| s.page.edit(f).map(|(r, q)| (r.x + s.rect.x, q))) else { return };
-        let sh = self.gfx.shared.clone();
+        let (sh, dots) = (self.gfx.shared.clone(), self.st.dots(f));
         let Some(t) = self.st.drafts.get_mut(&f) else { return };
-        let shown = if f == Field::WifiPassword { "•".repeat(t.len()) } else { t.text.clone() };
+        let shown = if dots { "•".repeat(t.len()) } else { t.text.clone() };
         t.place(sh.char_at(&shown, size, 400, x - left), select);
         self.dirty |= topic::EDIT;
     }

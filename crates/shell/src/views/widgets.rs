@@ -139,7 +139,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             let foot = a.cut_bottom(34.0);
             a.cut_bottom(10.0);
             ui.button(foot, None, tr("Personalisation"), Kind::Normal, Act::Url("ms-settings:personalization-background".into()));
-            ui.out.body = Some((a, st.wallpapers.len().div_ceil(3) as f32 * 88.0));
+            ui.scrolls(a, st.wallpapers.len().div_ceil(3) as f32 * 88.0);
         }
         Island::Apps => {
             let rest = &st.tasks[ui.ctx.apps.min(st.tasks.len())..];
@@ -305,7 +305,7 @@ fn limits(ui: &mut Ui, mut a: Rect) {
         ui.button(foot, None, tr("Choose sources"), Kind::Normal, Act::Open(What::Settings(Page::Ai)));
         return;
     }
-    ui.out.body = Some((a, plans_height(st)));
+    ui.scrolls(a, plans_height(st));
 }
 fn plan(ui: &mut Ui, r: Rect, p: &Plan) {
     let (st, c, now) = (ui.st, ui.c, utc(ui.st));

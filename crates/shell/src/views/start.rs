@@ -23,6 +23,9 @@ const TILE: f32 = 92.0;
 const LINE_H: f32 = 40.0;
 const LETTER: f32 = 32.0;
 const PICTURE: f32 = 104.0;
+/// A heading in the last column, and how many apps are under the second one.
+const HEAD: f32 = 28.0;
+const APPS: usize = 8;
 pub const ROWS: usize = 7;
 const ROW: f32 = 50.0;
 /// The card next to the results: its picture, names and button, and a line for everything else that can be done.
@@ -92,18 +95,20 @@ pub fn draw(ui: &mut Ui) {
     if searching(st) {
         return results(ui, a);
     }
-    // The list takes a moment after the start.
+    // In the order of `body`. The list takes a moment after the start.
     if !listed(st).is_empty() {
         let mut list = a.cut_left(LIST.min(a.w * 0.28));
         a.cut_left(GAP);
         ui.text(tr("All apps"), list.cut_top(30.0).inset(10.0, 0.0), 14.0, 600, c.text);
-        let tall = lines(st).iter().map(|l| if l.is_ok() { LINE_H } else { LETTER }).sum::<f32>();
-        ui.out.body = Some((list, tall));
+        ui.scrolls(list, lines(st).iter().map(|l| if l.is_ok() { LINE_H } else { LETTER }).sum());
     }
     let side = a.cut_right(ME.min(a.w * 0.42));
     a.cut_right(GAP);
     pins(ui, a);
-    me(ui, side);
+    let rest = me(ui, side);
+    if rest.h > HEAD + LINE_H {
+        ui.scrolls(rest, used(st).iter().map(|l| if l.is_ok() { LINE_H } else { HEAD }).sum());
+    }
 }
 
 fn pins(ui: &mut Ui, r: Rect) {
@@ -111,22 +116,27 @@ fn pins(ui: &mut Ui, r: Rect) {
     ui.p.fill(r, 18.0, c.card);
     let mut a = r.inset(12.0, 12.0);
     ui.text(tr("Pinned"), a.cut_top(28.0).inset(8.0, 0.0), 14.0, 600, c.text);
-    let pins = pinned(st);
-    if pins.is_empty() {
+    let n = pinned(st).len();
+    if n == 0 {
         ui.para(tr("Right-click an app to pin it here"), a.inset(8.0, 6.0), 13.0, c.faint);
     }
-    // Many of them move closer together before any is left out.
-    let rows = ((a.h / TILE) as usize).max(1);
-    let cols = pins.len().div_ceil(rows).clamp(COLS, (a.w / 64.0).max(COLS as f32) as usize);
-    for row in pins.chunks(cols).take(rows) {
-        for (id, r) in row.iter().zip(a.cut_top(TILE).columns(cols, 0.0)) {
+    // Into the margin of the card, where the mark is out of the way of the last column.
+    a.w += 8.0;
+    ui.scrolls(a, n.div_ceil(COLS) as f32 * TILE);
+}
+fn tiles(ui: &mut Ui) {
+    let pins = pinned(ui.st);
+    let mut a = ui.p.area();
+    a.cut_right(8.0);
+    for row in pins.chunks(COLS) {
+        for (id, r) in row.iter().zip(a.cut_top(TILE).columns(COLS, 0.0)) {
             tile(ui, r, id);
         }
     }
 }
 
-/// Whose computer this is, what was opened last, and how to leave.
-fn me(ui: &mut Ui, mut a: Rect) {
+/// Whose computer this is and how to leave. Returns the room in between, for what was used last.
+fn me(ui: &mut Ui, mut a: Rect) -> Rect {
     let (st, c, who) = (ui.st, ui.c, &ui.st.me);
     let name = if st.user.is_empty() { &st.cfg.general.name } else { &st.user };
     let mut foot = a.cut_bottom(44.0);
@@ -170,34 +180,44 @@ fn me(ui: &mut Ui, mut a: Rect) {
     }
 
     a.cut_top(10.0);
-    let files = st.recent[..recent(st)].iter().map(|(name, path)| (name.clone(), IconRef::File(path.clone()), Act::Url(path.clone()), Menu::File(path.clone())));
-    let mut list: Vec<_> = files.collect();
+    a
+}
+type Used = (String, IconRef, Act, Menu);
+/// The files opened last and the apps used most today, each under its heading.
+fn used(st: &State) -> Vec<Result<Used, &'static str>> {
     // Windows may be told not to remember files.
-    let head = if list.is_empty() { tr("Used most today") } else { tr("Recent") };
-    if list.is_empty() {
-        let used = st.screen.top(Date::of(st.now), 20).into_iter().filter(|(id, _)| st.apps.iter().any(|a| a.id == *id)).take(6);
-        list = used.map(|(id, _)| (st.app_name(&id), IconRef::App(id.clone()), Act::Launch(id.clone()), Menu::StartApp(id))).collect();
+    let files = if st.cfg.search.recent { &st.recent[..] } else { &[] };
+    let files = files.iter().map(|(name, path)| (name.clone(), IconRef::File(path.clone()), Act::Url(path.clone()), Menu::File(path.clone())));
+    let apps = st.screen.top(Date::of(st.now), 20).into_iter().filter(|(id, _)| st.apps.iter().any(|a| a.id == *id)).take(APPS);
+    let apps = apps.map(|(id, _)| (st.app_name(&id), IconRef::App(id.clone()), Act::Launch(id.clone()), Menu::StartApp(id)));
+    let mut out = vec![];
+    for (head, list) in [(tr("Recent"), files.collect::<Vec<_>>()), (tr("Used most today"), apps.collect())] {
+        if !list.is_empty() {
+            out.push(Err(head));
+            out.extend(list.into_iter().map(Ok));
+        }
     }
-    if list.is_empty() || a.h < 28.0 + LINE_H {
-        return;
-    }
-    ui.text(head, a.cut_top(28.0).inset(8.0, 0.0), 14.0, 600, c.text);
-    let room = (a.h / LINE_H) as usize;
-    for (name, icon, act, menu) in list.into_iter().take(room) {
+    out
+}
+fn last_used(ui: &mut Ui) {
+    let (st, c) = (ui.st, ui.c);
+    let mut a = ui.p.area();
+    for l in used(st) {
+        let (name, icon, act, menu) = match l {
+            Err(head) => {
+                ui.text(head, a.cut_top(HEAD).inset(8.0, 0.0), 14.0, 600, c.text);
+                continue;
+            }
+            Ok(x) => x,
+        };
         let mut r = a.cut_top(LINE_H).inset(0.0, 1.0);
+        r.cut_right(8.0);
         ui.spot(r, &name, 12.0, act).alt = Act::Open(What::Menu(menu));
         r.cut_left(8.0);
         ui.picture(&icon, r.cut_left(26.0).center(24.0, 24.0));
         r.cut_left(10.0);
         r.cut_right(6.0);
         ui.text(&name, r, 12.5, 400, c.text);
-    }
-}
-fn recent(st: &State) -> usize {
-    if st.cfg.search.recent {
-        st.recent.len().min(6)
-    } else {
-        0
     }
 }
 
@@ -213,8 +233,16 @@ fn app_picture(ui: &Ui, id: &str, r: Rect) {
     ui.picture(&IconRef::App(key.into()), r);
 }
 
+/// The three columns, each scrolled by itself.
+pub fn body(ui: &mut Ui, n: usize) {
+    match n + listed(ui.st).is_empty() as usize {
+        0 => every_app(ui),
+        1 => tiles(ui),
+        _ => last_used(ui),
+    }
+}
 /// Every app, by its first letter.
-pub fn body(ui: &mut Ui) {
+fn every_app(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
     for l in lines(st) {

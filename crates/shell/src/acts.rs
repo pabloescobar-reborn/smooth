@@ -276,17 +276,52 @@ impl App {
             }
             Act::Connect(ssid, ask) => {
                 if ask {
+                    if self.panel() != Some(&What::Quick(Quick::Wifi)) {
+                        self.open(What::Quick(Quick::Wifi), Some(at.monitor), None);
+                    }
+                    self.st.peek = false;
                     self.st.drafts.insert(Field::WifiPassword, TextBox::default());
                     self.st.wifi_ask = Some(ssid);
                     self.set_field(Some(Field::WifiPassword));
                     self.dirty |= topic::VIEW;
                 } else {
                     self.st.wifi_ask = None;
-                    let _ = self.to.net.send(net::Cmd::Connect(ssid, None));
+                    self.join(ssid, None);
                 }
             }
+            Act::Forget(ssid) => {
+                let _ = self.to.net.send(net::Cmd::Forget(ssid));
+                if self.panel() == Some(&What::Quick(Quick::Network)) {
+                    self.open(What::Quick(Quick::Wifi), Some(at.monitor), None);
+                }
+            }
+            Act::Network(ssid) => {
+                self.st.wifi_at = ssid;
+                self.open(What::Quick(Quick::Network), Some(at.monitor), None);
+            }
+            Act::AutoJoin(ssid, on) => {
+                if let Some(i) = &mut self.st.net.info {
+                    i.auto = Some(on);
+                }
+                let _ = self.to.net.send(net::Cmd::Auto(ssid, on));
+                self.dirty |= topic::NET;
+            }
+            Act::Peek => {
+                self.st.peek ^= true;
+                self.dirty |= topic::EDIT;
+            }
+            Act::SavedPassword => {
+                let _ = self.to.net.send(net::Cmd::Password);
+            }
+            Act::Dns(name, servers) => self.dns(name, &servers),
             Act::Disconnect => {
                 let _ = self.to.net.send(net::Cmd::Disconnect);
+            }
+            Act::Device(id, on) => {
+                // At once, so that it is seen to be under way.
+                (self.st.net.pairing, self.st.net.missed) = (Some((id.clone(), on)), None);
+                let _ = self.to.net.send(net::Cmd::Device(id, on));
+                self.dirty |= topic::NET;
             }
             Act::Output(id) => {
                 self.st.sound.device.clone_from(&id);
@@ -479,6 +514,17 @@ impl App {
             self.guest = Some((before, tray::owner_pid(t)));
         }
     }
+    fn join(&mut self, ssid: String, password: Option<String>) {
+        // At once, so that it is seen to be under way.
+        (self.st.net.joining, self.st.net.failed) = (Some(ssid.clone()), None);
+        let _ = self.to.net.send(net::Cmd::Connect(ssid, password));
+        self.dirty |= topic::NET;
+    }
+    fn dns(&mut self, name: String, servers: &[std::net::IpAddr]) {
+        if let Some(i) = self.st.net.info.as_ref().and_then(|i| i.interface) {
+            crate::jobs::dns(&self.link, i, name, servers);
+        }
+    }
     pub fn copy(&self, t: &str) -> bool {
         // Automatic checks leave the user's clipboard alone.
         if self.run.hands_off {
@@ -535,12 +581,19 @@ impl App {
             }
             Field::WifiPassword => {
                 if let Some(ssid) = self.st.wifi_ask.take() {
-                    let _ = self.to.net.send(net::Cmd::Connect(ssid, Some(self.st.draft(f).to_string())));
+                    self.join(ssid, Some(self.st.draft(f).to_string()));
                 }
                 clear(self);
                 self.set_field(None);
                 self.dirty |= topic::VIEW;
             }
+            Field::Dns => match smooth_platform::dns::parse(&text) {
+                Some(v) => {
+                    self.set_field(None);
+                    self.dns(tr("your own servers").into(), &v);
+                }
+                None => self.say(tr("These are not addresses of servers"), "1.1.1.1, 8.8.8.8"),
+            },
             Field::Town => {
                 if let Some(t) = self.st.towns.first().cloned() {
                     clear(self);

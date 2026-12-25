@@ -182,6 +182,8 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "carried" => What::Carried(61),
         "quick" => What::Quick(Quick::Main),
         "wifi" => What::Quick(Quick::Wifi),
+        "network" => What::Quick(Quick::Network),
+        "menu-wifi" => What::Menu(Menu::Wifi("Lighthouse".into())),
         "bluetooth" => What::Quick(Quick::Bluetooth),
         "sound" => What::Quick(Quick::Sound),
         "power" => What::Quick(Quick::Power),
@@ -319,9 +321,9 @@ fn layers(gfx: &Rc<Gfx>, demo: impl Fn() -> State, mut icons: std::collections::
                         views::draw(&mut ui, &what);
                         out = ui.out;
                     });
-                    if let Some((a, h)) = out.body {
+                    for (n, &(a, h)) in out.bodies.iter().enumerate() {
                         p.clip(a);
-                        p.inner(rect(a.x, a.y, a.w, h), |p| views::body(&mut Ui::new(p, &st, ctx), &what));
+                        p.inner(rect(a.x, a.y, a.w, h), |p| views::body(&mut Ui::new(p, &st, ctx), &what, n));
                         p.unclip();
                     }
                 })?;
@@ -425,11 +427,11 @@ pub fn view(p: &mut Painter, st: &State, ctx: Ctx, w: &What, r: Rect) -> Out {
         for (_, r) in &out.thumbs {
             p.fill_gradient(*r, 9.0, &[(0.0, rgb(0x2b3350)), (1.0, rgb(0x10131f))], false);
         }
-        if let Some((r, h)) = out.body {
+        for (n, &(r, h)) in out.bodies.iter().enumerate() {
             p.clip(r);
             p.inner(rect(r.x, r.y, r.w, h), |p| {
                 let mut ui = Ui::new(p, st, ctx).wearing(pal);
-                views::body(&mut ui, w);
+                views::body(&mut ui, w, n);
                 let o = ui.out;
                 if let Some((r, q)) = o.ring {
                     p.stroke(r, q, 2.0, st.pal.accent);
@@ -594,8 +596,8 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         devices: vec![dev("a", "Headphones", true), dev("b", "Desk speakers", false)],
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
     };
-    let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new() };
-    let bt = |n: &str, connected, battery| os::net::Bluetooth { name: n.into(), connected, battery };
+    let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new(), auth: 7 };
+    let bt = |n: &str, connected, battery| os::net::Bluetooth { id: n.into(), name: n.into(), connected, battery, audio: true };
     st.net = os::net::Net {
         online: true,
         name: "Lighthouse".into(),
@@ -606,8 +608,25 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         networks: vec![wifi("Lighthouse", 90, true, true, true), wifi("Harbour Guest", 70, false, false, false), wifi("Library", 40, true, false, false)],
         blocked: false,
         failed: Some("Harbour Guest".into()),
-        devices: vec![bt("Headphones", true, Some(80)), bt("Keyboard", false, None)],
+        devices: vec![bt("Headphones", true, Some(80)), bt("Loudspeaker", false, None), os::net::Bluetooth { audio: false, ..bt("Keyboard", false, None) }],
+        pairing: None,
+        missed: Some("Loudspeaker".into()),
+        joining: None,
+        info: Some(Box::new(os::net::Info {
+            ssid: "Lighthouse".into(),
+            auto: Some(true),
+            password: None,
+            interface: Some(windows::core::GUID::zeroed()),
+            frequency: 5220,
+            speed: (1201, 1201),
+            mac: "02:00:5E:10:00:01".into(),
+            addresses: vec!["192.168.1.20".into()],
+            gateway: "192.168.1.1".into(),
+            dns: vec!["94.140.14.14".into(), "94.140.15.15".into()],
+            chosen: vec!["94.140.14.14".into(), "94.140.15.15".into()],
+        })),
     };
+    st.wifi_at = "Lighthouse".into();
     st.wifi_ask = Some("Library".into());
     st.battery = Some(os::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(312) });
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];

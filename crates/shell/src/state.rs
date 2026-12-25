@@ -53,6 +53,8 @@ pub enum What {
 pub enum Quick {
     Main,
     Wifi,
+    /// One network: `State::wifi_at`.
+    Network,
     Bluetooth,
     Sound,
     Power,
@@ -70,6 +72,7 @@ pub enum Menu {
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(u32),
+    Wifi(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -105,6 +108,8 @@ pub enum Field {
     Agenda,
     Timer,
     WifiPassword,
+    /// Servers of one's own choice.
+    Dns,
     Town,
     Github,
     Calendar,
@@ -210,6 +215,18 @@ pub enum Act {
     Bluetooth(bool),
     Connect(String, bool),
     Disconnect,
+    Forget(String),
+    /// Show everything about this network.
+    Network(String),
+    AutoJoin(String, bool),
+    /// Show what is typed as a password, or hide it.
+    Peek,
+    /// The same for a saved one.
+    SavedPassword,
+    /// The servers with these addresses, under this name.
+    Dns(String, Vec<std::net::IpAddr>),
+    /// Connect a Bluetooth device, or let it go.
+    Device(String, bool),
     Output(String),
     Mute,
     MuteApp(String, bool),
@@ -445,6 +462,10 @@ pub struct State {
     pub selected: usize,
     pub screen_day: i64,
     pub wifi_ask: Option<String>,
+    /// The network that is being looked at.
+    pub wifi_at: String,
+    /// The password being typed can be read.
+    pub peek: bool,
     pub switch: Vec<isize>,
     pub monitor: isize,
     pub claude_ready: bool,
@@ -527,6 +548,8 @@ impl State {
             selected: 0,
             screen_day: 0,
             wifi_ask: None,
+            wifi_at: String::new(),
+            peek: false,
             switch: vec![],
             monitor: 0,
             claude_ready: false,
@@ -604,6 +627,10 @@ impl State {
         }
     }
     /// The app behind a notification. Some programs send theirs under a name of their own.
+    /// Is this field to be shown as dots?
+    pub fn dots(&self, f: Field) -> bool {
+        f == Field::WifiPassword && !self.peek
+    }
     pub fn sender(&self, n: &os::notify::Note) -> String {
         let (id, name) = (&n.aumid, &n.app);
         let under = |a: &str| id.strip_prefix(a).is_some_and(|r| r.starts_with('.'));

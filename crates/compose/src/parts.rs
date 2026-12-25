@@ -186,6 +186,9 @@ pub struct Wave {
     pub visual: ShapeVisual,
     props: CompositionPropertySet,
     shapes: Vec<CompositionSpriteShape>,
+    even: LinearEasingFunction,
+    /// Where each bar is or is going.
+    at: Cell<[f32; 5]>,
 }
 const BAR: [&HSTRING; 5] = [h!("a"), h!("b"), h!("c"), h!("d"), h!("e")];
 
@@ -214,7 +217,7 @@ impl Wave {
             visual.Shapes()?.Append(&s)?;
             shapes.push(s);
         }
-        let w = Wave { visual, props, shapes };
+        let w = Wave { visual, props, shapes, even: c.CreateLinearEasingFunction()?, at: Cell::new([0.0; 5]) };
         w.color(gfx, col)?;
         Ok(w)
     }
@@ -225,12 +228,20 @@ impl Wave {
     /// Loudness of each bar, 0–1; it is reached in `time`.
     pub fn set(&self, levels: &[f32; 5], time: Duration) -> Result<()> {
         let c = self.props.Compositor()?;
-        for (n, v) in BAR.iter().zip(levels) {
+        let mut at = self.at.get();
+        for ((n, v), was) in BAR.iter().zip(levels).zip(&mut at) {
+            let v = v.clamp(0.0, 1.0);
+            // Too little to be seen; this comes thirty times a second. All the way down always counts.
+            if (v - *was).abs() < 0.015 && (v > 0.0 || *was == 0.0) {
+                continue;
+            }
             let a = c.CreateScalarKeyFrameAnimation()?;
-            a.InsertKeyFrameWithEasingFunction(1.0, v.clamp(0.0, 1.0), &c.CreateLinearEasingFunction()?)?;
+            a.InsertKeyFrameWithEasingFunction(1.0, v, &self.even)?;
             a.SetDuration(span(time))?;
             self.props.StartAnimation(n, &a)?;
+            *was = v;
         }
+        self.at.set(at);
         Ok(())
     }
 }

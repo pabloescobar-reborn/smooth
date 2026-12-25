@@ -75,6 +75,10 @@ For the same reason a spring from a value to the same value is not started at al
 
 If Windows is set to show no animations, values jump and only short fades remain.
 
+What opens in the middle of a list (`ui::Fold`, the month in the home panel) is painted once, open, in three pieces: above, the part itself
+behind a window that grows, and below. The compositor moves them, and then the ordinary strips, already painted in their final state,
+take their place.
+
 ## Painting
 
 A view is a function `fn(&mut Ui)`. It draws itself and, in the same pass, records what it is made of: clickable spots with their action and
@@ -117,6 +121,24 @@ The low-level keyboard hook has a thread to itself and only runs a small state m
 not return within the time Windows allows, it would be removed without notice, so nothing else may happen there. The machine also compares
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
+
+While a program that runs as administrator is in front, Windows shows the hook nothing at all. But the Windows key is also registered as a
+hotkey, which is told in any case, and while the key is still down. A window nobody sees then takes the keyboard (`keys::step_in`), the hook
+sees the rest, and Win+E and the like are handed back to whoever was in front. `wins::foreground` answers as if nothing had happened.
+
+Should the Start menu of Windows open all the same, that menu coming to the front is reported like any other window (`wins::Change::Start`); ours then opens, Escape closes theirs, and ours asks for the keyboard until it has it (`App::claim`).
+
+## DNS
+
+Reading the settings of a connection is free, changing them takes an administrator. So the program starts a second copy of itself with
+`--dns <connection> <addresses>`, for which Windows asks, and which takes nothing but a number and addresses (`jobs::choose_dns`). The
+servers are set for the network, not for the adapter, so any other network goes on using its own.
+
+## Signing in
+
+Windows holds back whatever is under `Run` in the registry until the desktop has calmed down, about twenty seconds here. So *Start with
+Windows* also makes a task of the user's own (`platform/logon.rs`), which runs at once. Both start `smooth --startup`; the second one finds
+the first and leaves. The entry under `Run` is the switch: turned off in Task Manager, it stops the task as well.
 
 ## Handing on the keyboard
 

@@ -40,6 +40,14 @@ pub fn explorer_bars() -> Vec<HWND> {
     out
 }
 
+/// Right after signing in Explorer may not be there yet, and there would be nothing to hide.
+pub fn await_explorer(time: Duration) {
+    let since = Instant::now();
+    while explorer_bars().is_empty() && since.elapsed() < time {
+        std::thread::sleep(Duration::from_millis(30));
+    }
+}
+
 fn data(h: HWND) -> APPBARDATA {
     APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: h, ..Default::default() }
 }

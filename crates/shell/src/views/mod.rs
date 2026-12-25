@@ -105,7 +105,7 @@ pub fn topics(w: &What) -> u32 {
 }
 
 /// While this stays the same a change is painted in place; when it differs, the content cross-fades.
-pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
+pub fn key(st: &State, w: &What) -> String {
     use smooth_core::config::Island as I;
     match w {
         What::Island(I::Pill) => match st.pill() {
@@ -116,9 +116,8 @@ pub fn key(st: &State, ctx: Ctx, w: &What) -> String {
         },
         What::Island(I::Tray) => format!("tray{}", st.cfg.bar.tray_open),
         What::Island(i) => format!("{i:?}"),
-        // While all of it scrolls, it stays where it has been scrolled to.
-        What::Home if home::rolls(st, ctx) => "home".into(),
-        What::Home => format!("home{:?}{}", st.tab, st.month),
+        // It stays where it has been scrolled to, and the month unfolds in place.
+        What::Home => "home".into(),
         What::Clips => format!("clips{:?}", st.sort),
         What::Start => format!("start{}", st.draft(Field::Search).is_empty()),
         What::Update => format!("update{:?}", std::mem::discriminant(&st.update.stage)),
@@ -199,10 +198,11 @@ pub fn draw(ui: &mut Ui, w: &What) {
 }
 
 /// The scrolled part, if `draw` declared one. The area is as wide as the window onto it.
-pub fn body(ui: &mut Ui, w: &What) {
+/// `n`: which one, where there are several.
+pub fn body(ui: &mut Ui, w: &What, n: usize) {
     match w {
         What::Home => home::body(ui),
-        What::Start => start::body(ui),
+        What::Start => start::body(ui, n),
         What::Clips => clips::body(ui),
         What::Quick(q) => quick::body(ui, *q),
         What::Settings(p) => settings::body(ui, *p),

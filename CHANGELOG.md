@@ -3,6 +3,32 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Next
+
+### New
+
+- *Start with Windows* means at once now. Smooth is there as soon as the desktop is, instead of some twenty seconds later.
+- Bluetooth: headphones and speakers can be connected and disconnected from the panel.
+- Wi-Fi: buttons to connect and disconnect, and a page for every network with its password, address, band and speed, whether to
+  join it by itself, and *Forget*. A right click leads there too. A password being typed can be shown.
+- DNS can be changed for a Wi-Fi network: Cloudflare, Google, AdGuard, Quad9, OpenDNS or servers of your own. Windows asks for
+  permission.
+- Sound: the panel has the main volume at the top, and the list of apps includes those that play through another output.
+- In Start, all apps, the pinned ones and what was used last are scrolled separately, each where the pointer is. The last
+  column shows more: twenty recent files, and below them the apps used most today.
+- The marks beside lists stay in view, and can be dragged.
+
+### Better
+
+- In the home panel the month unfolds around the current week instead of appearing in a flash.
+- The settings button in the home panel is in line with the clock.
+- Less work: nothing is repainted when a window only changes its title, little is looked up while the screen is off, and pictures
+  from closed panels are let go of.
+
+### Fixed
+
+- The Windows key opened the Start menu of Windows while a program running as administrator was in front.
+
 ## 0.5.0
 
 ### New

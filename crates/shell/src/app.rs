@@ -1562,12 +1562,13 @@ impl App {
         // What is open belongs to one of the bars, and the other may stay away.
         let panel = open.is_some_and(|p| !in_the_middle(&p.what) && p.edge(&self.st, s.ctx) == e);
         let cargo = self.shown.cargo.as_ref().is_some_and(|c| s.concerns(c)) || self.taking.as_ref().is_some_and(|t| s.touches(t.size, t.at));
+        let picker = self.shown.picker.as_ref().is_some_and(|p| p.monitor == id);
         let menu = open.is_none() && self.shown.menu.as_ref().is_some_and(|p| p.monitor == id && p.edge(&self.st, s.ctx) == e);
         // The card of a screenshot is the pill still, and the rest of the bar stays away.
         let shot = panel && self.panel() == Some(&What::Shot);
         // Nor does the pill, while it is pointed at.
         let pointed = pill && s.side(e) == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
-        let side = Side::of(Scene { away, revealed: self.revealed == Some((id, e)), used: panel && !shot || menu, middle: middle || cargo, news: pill && (pointed || shot || self.news(full)) });
+        let side = Side::of(Scene { away, revealed: self.revealed == Some((id, e)), used: panel && !shot || menu, middle: middle || cargo || picker, news: pill && (pointed || shot || self.news(full)) });
         if s.side(e) != side {
             let from = self.along(&self.screens[n]);
             self.screens[n].step_aside(&self.st, self.motion, e, side, from);

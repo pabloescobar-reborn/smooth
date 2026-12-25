@@ -128,6 +128,8 @@ pub struct Shown {
     pub panel: Option<Panel>,
     pub menu: Option<Panel>,
     pub tip: Option<Panel>,
+    /// The colour preview outlives hover and the bar itself.
+    pub picker: Option<Panel>,
     pub held: Option<Lifted>,
     pub cargo: Option<Cargo>,
 }
@@ -504,7 +506,7 @@ impl Overlay {
         }
         let sh = self.gfx.shared.clone();
         let mine = |p: &Option<Panel>| p.clone().filter(|p| p.monitor == self.m.id);
-        let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), mine(&shown.tip));
+        let (panel, menu, tip) = (mine(&shown.panel), mine(&shown.menu), mine(&shown.picker).or_else(|| mine(&shown.tip)));
         let root = panel.as_ref().and_then(|p| p.root());
         let grown = panel.as_ref().and_then(|p| Some((root?, views::size(st, &sh, self.ctx, &p.what))));
         let mut places = layout::islands(st, &sh, &mut self.ctx, grown);

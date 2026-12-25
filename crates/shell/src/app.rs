@@ -1250,10 +1250,10 @@ impl App {
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
     }
     /// What the glass is made of now. Without the charger Windows stops blurring what is behind a window and hands
-    /// out plain black instead, which no transparency gets through.
+    /// out plain black instead, which no transparency gets through. Windows 10 has none at all.
     fn glass(&self) -> Glass {
         match self.st.cfg.look.glass {
-            Glass::Live if self.st.battery.is_some_and(|b| !b.plugged || b.saver) => Glass::Wallpaper,
+            Glass::Live if !util::win11() || self.st.battery.is_some_and(|b| !b.plugged || b.saver) => Glass::Wallpaper,
             g => g,
         }
     }
@@ -1261,6 +1261,7 @@ impl App {
     fn solid(&self) -> bool {
         !self.st.look.transparency || self.st.cfg.look.glass == Glass::Solid
     }
+
     pub fn restyle(&mut self) {
         self.dress(true);
     }

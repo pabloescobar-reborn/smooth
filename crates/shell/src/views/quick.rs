@@ -261,7 +261,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
         ui.text(tr("In the background"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
         for row in icons.chunks(TRAY_COLS) {
             for (i, r) in row.iter().zip(a.cut_top(42.0).columns(TRAY_COLS, 0.0)) {
-                tray_icon(ui, *i, r.center(38.0, 38.0), 20.0);
+                tray_icon(ui, *i, r.center(38.0, 38.0), 16.0);
             }
         }
         a.cut_top(8.0);

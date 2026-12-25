@@ -221,8 +221,7 @@ pub struct App {
     // What was copied; see `clips`.
     pub pasting: Option<crate::clips::Pasting>,
     pub flight: Option<crate::clips::Flight>,
-    /// When the last screenshot was offered.
-    pub shot_at: Option<Instant>,
+    pub shots: smooth_core::stash::ShotOffers,
     /// The last version of a screenshot that is being drawn on.
     pub sketch: Option<u64>,
     /// What is being dragged into another program.
@@ -320,7 +319,7 @@ impl App {
             switch_all: vec![],
             pasting: None,
             flight: None,
-            shot_at: None,
+            shots: Default::default(),
             sketch: None,
             taking: None,
             reveal: false,
@@ -2104,6 +2103,9 @@ impl App {
             // Every maximised window has to follow, so not for each step of a slider.
             self.later(Tick::Reserve, 300);
             self.look_around();
+        }
+        if !now.alerts.shots || !now.feeds.clipboard {
+            self.drop_shot();
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;

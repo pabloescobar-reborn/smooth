@@ -156,6 +156,16 @@ pub fn pid(h: HWND) -> u32 {
     unsafe { GetWindowThreadProcessId(h, Some(&mut p)) };
     p
 }
+/// Whether a window can be seen, or has a menu open that can.
+pub fn shows(h: isize) -> bool {
+    unsafe {
+        let mut r = RECT::default();
+        let seen = IsWindowVisible(hwnd(h)).as_bool() && GetWindowRect(hwnd(h), &mut r).is_ok() && r.right - r.left > 1 && r.bottom - r.top > 1;
+        let mut g = GUITHREADINFO { cbSize: size_of::<GUITHREADINFO>() as u32, ..Default::default() };
+        let menu = GetGUIThreadInfo(GetWindowThreadProcessId(hwnd(h), None), &mut g).is_ok() && g.flags.0 & (GUI_INMENUMODE.0 | GUI_POPUPMENUMODE.0) != 0;
+        seen || menu
+    }
+}
 pub fn exists(h: isize) -> bool {
     unsafe { IsWindow(Some(hwnd(h))).as_bool() }
 }

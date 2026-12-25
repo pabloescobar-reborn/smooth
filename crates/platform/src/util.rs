@@ -282,6 +282,11 @@ pub fn idle_seconds() -> u32 {
     }
 }
 
+/// Since Windows was started.
+pub fn up_seconds() -> u64 {
+    unsafe { windows::Win32::System::SystemInformation::GetTickCount64() / 1000 }
+}
+
 pub fn user_name() -> String {
     use windows::Win32::Security::Authentication::Identity::*;
     unsafe {

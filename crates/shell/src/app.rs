@@ -374,6 +374,10 @@ impl App {
             quit: false,
         };
         a.tidy();
+        if a.st.stash.forget_codes() {
+            a.unsaved.stash = true;
+            a.after(Tick::Save, 1000);
+        }
         a.look();
         a.windows();
         a.build()?;

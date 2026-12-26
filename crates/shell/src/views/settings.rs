@@ -492,7 +492,7 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Privacy => {
             l.section(tr("What stays here"));
-            l.note(tr("There is no account and no tracking. Notes, codes, clipboard and screen time live in one folder on this PC and are never sent anywhere."));
+            l.note(tr("There is no account and no tracking. Notes, clipboard and screen time live in one folder on this PC and are never sent anywhere. Login codes are forgotten when Smooth closes, unless you pin one."));
             l.toggle(tr("Remember what I copy"), tr("Passwords from password managers are always skipped"), cfg.feeds.clipboard, |c| c.feeds.clipboard ^= true);
             if cfg.feeds.clipboard {
                 l.toggle(tr("Skip API keys and secrets"), tr("Leaves tokens, private keys and secret values out of what you copy"), cfg.feeds.skip_secrets, |c| c.feeds.skip_secrets ^= true);

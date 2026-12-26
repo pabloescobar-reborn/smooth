@@ -7,6 +7,7 @@ pub mod agents;
 pub mod apps;
 pub mod audio;
 pub mod clipboard;
+pub mod devices;
 pub mod dns;
 pub mod files;
 mod gpu;

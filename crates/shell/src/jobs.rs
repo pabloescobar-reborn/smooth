@@ -31,6 +31,7 @@ pub enum Msg {
     Net(os::net::Net),
     /// The addresses are now looked up by this service, or it was not to be.
     Dns(String, bool),
+    Devices(Vec<smooth_core::devices::Device>),
     Screens(Vec<os::power::Screen>),
     Schemes((Option<os::power::Mode>, Vec<os::power::Plan>)),
     InUse(os::privacy::InUse),

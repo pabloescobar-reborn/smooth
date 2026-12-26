@@ -1,5 +1,6 @@
 //! Settings. One TOML file; anything missing or wrong falls back to its default.
 use crate::color::Color;
+use crate::devices::{Device, Kind};
 use crate::feeds::Town;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -100,6 +101,10 @@ choice!(
     }
 );
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
+choice!(
+    /// What the island of batteries shows for each device: a ring, or also what is left beside it.
+    BatteryShow { Rings, Numbers }
+);
 
 impl Skin {
     /// Dark or light; `None` if it follows the theme.
@@ -175,6 +180,7 @@ pub enum Island {
     Github,
     ScreenTime,
     Wallpaper,
+    Batteries,
 }
 
 impl Island {
@@ -194,6 +200,7 @@ impl Island {
         Island::Network,
         Island::Github,
         Island::ScreenTime,
+        Island::Batteries,
         Island::Wallpaper,
     ];
     /// Nothing else leads to what these do; the rest can be switched off.
@@ -247,6 +254,28 @@ pub struct Config {
     pub feeds: Feeds,
     pub ai: Ai,
     pub quick: QuickCfg,
+    pub batteries: Batteries,
+}
+
+/// What the batteries show and say, beyond the warnings, which are under `[alerts]` where they always were.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Batteries {
+    pub show: BatteryShow,
+    /// Where only a few steps are known, a number marked as an estimate instead of a word.
+    pub steps_as_numbers: bool,
+    /// A sound with each message about a battery.
+    pub sound: bool,
+    pub controllers: bool,
+    pub mice: bool,
+    pub keyboards: bool,
+    pub headphones: bool,
+    /// No device is ever asked anything; only what arrives by itself is read.
+    pub listen_only: bool,
+    /// Ids of devices that are left out.
+    pub hidden: Vec<String>,
+    /// Names of one's own, by id.
+    pub names: BTreeMap<String, String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -392,6 +421,11 @@ pub struct Alerts {
     /// Caps Lock and another sound output show in the pill for a moment.
     pub hints: bool,
     pub muted: Vec<String>,
+    /// At how many percent a battery is worth a word; 0 is never.
+    pub battery_low: u8,
+    /// Also when a controller or headphones are switched on, and when something is fully charged.
+    pub battery_on: bool,
+    pub battery_full: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -516,7 +550,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, hints: true, muted: vec![] }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, hints: true, muted: vec![], battery_low: 20, battery_on: true, battery_full: true }
     }
 }
 impl Default for Games {
@@ -708,6 +742,70 @@ impl Default for Ai {
         Self { t3: true, codex: true, sources: vec![], number: Number::Fullest, count: Count::Left, detail: Detail::Rings, warn: true, accounts: BTreeMap::new() }
     }
 }
+impl Default for Batteries {
+    fn default() -> Self {
+        Self {
+            show: BatteryShow::Rings,
+            steps_as_numbers: false,
+            sound: false,
+            controllers: true,
+            mice: true,
+            keyboards: true,
+            headphones: true,
+            listen_only: false,
+            hidden: vec![],
+            names: BTreeMap::new(),
+        }
+    }
+}
+impl Batteries {
+    /// Whether devices of this kind are wanted. What is of no known kind always is.
+    pub fn kind(&self, k: Kind) -> bool {
+        match k {
+            Kind::Pad => self.controllers,
+            Kind::Mouse => self.mice,
+            Kind::Keyboard => self.keyboards,
+            Kind::Headphones => self.headphones,
+            Kind::Other => true,
+        }
+    }
+    /// A device found in several ways has several ids; any of them will do.
+    pub fn is_hidden(&self, ids: &[String]) -> bool {
+        ids.iter().any(|i| self.hidden.contains(i))
+    }
+    pub fn hide(&mut self, ids: &[String], hide: bool) {
+        self.hidden.retain(|i| !ids.contains(i));
+        if hide {
+            self.hidden.extend(ids.iter().cloned());
+        }
+    }
+    pub fn name_of(&self, ids: &[String]) -> Option<&str> {
+        ids.iter().find_map(|i| self.names.get(i)).map(String::as_str)
+    }
+    /// An empty name gives a device its own name back.
+    pub fn rename(&mut self, ids: &[String], name: &str) {
+        for i in ids {
+            match name.trim() {
+                "" => drop(self.names.remove(i)),
+                n => drop(self.names.insert(i.clone(), n.into())),
+            }
+        }
+    }
+    /// Those of all that was found that the bar, the panel and the messages are about, under the names chosen for them.
+    pub fn wanted(&self, found: &[Device]) -> Vec<Device> {
+        let wanted = found.iter().filter(|d| self.kind(d.kind) && !self.is_hidden(&d.ids));
+        wanted
+            .map(|d| {
+                let mut d = d.clone();
+                if let Some(n) = self.name_of(&d.ids) {
+                    d.name = n.into();
+                }
+                d
+            })
+            .collect()
+    }
+}
+
 impl Ai {
     /// What to show for a limit of which this share, 0–1, is used.
     pub fn shown(&self, used: f32) -> f32 {
@@ -749,6 +847,7 @@ impl Config {
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
             quick: section(&t, "quick"),
+            batteries: section(&t, "batteries"),
         };
         if let Some(old) = t.get("bar").and_then(|b| b.as_table()) {
             c.bar.split_up(old);
@@ -859,6 +958,46 @@ mod tests {
         }
         assert_eq!((c.bar.edge_of(Island::Apps), c.bar.top_size, c.bar.dock_size), (Some(Edge::Bottom), 0.85, 1.6));
         assert_eq!(Config::parse("not toml ["), Config::default());
+    }
+    fn device(id: &str, kind: Kind) -> Device {
+        Device { ids: vec![id.into()], name: id.into(), kind, charge: crate::devices::Charge { level: 50, rough: false, charging: false } }
+    }
+    #[test]
+    fn older_settings_keep_their_batteries() {
+        let c = Config::parse("[alerts]\nbattery_low = 30\nbattery_on = false\n");
+        assert_eq!((c.alerts.battery_low, c.alerts.battery_on, c.alerts.battery_full, &c.batteries), (30, false, true, &Batteries::default()));
+        assert!(!c.batteries.steps_as_numbers && !c.batteries.sound && !c.batteries.listen_only);
+        let b = Config::parse("[batteries]\nshow = \"numbers\"\nsteps_as_numbers = true\nlisten_only = true\nmice = \"no\"\n").batteries;
+        assert_eq!((b.show, b.steps_as_numbers, b.listen_only, b.mice, b.sound), (BatteryShow::Numbers, true, true, true, false));
+        let mut c = Config::default();
+        c.batteries.listen_only = true;
+        c.batteries.hide(&["a".into()], true);
+        c.batteries.rename(&[r"\\?\hid#vid_046d&pid_c547#{4d1e55b2}#1".into()], "Desk mouse");
+        assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
+    }
+    #[test]
+    fn a_kind_that_is_off_is_left_out() {
+        let all = [device("pad", Kind::Pad), device("mouse", Kind::Mouse), device("keys", Kind::Keyboard), device("ears", Kind::Headphones), device("else", Kind::Other)];
+        let left = |b: Batteries| b.wanted(&all).into_iter().map(|d| d.name).collect::<Vec<_>>();
+        assert_eq!(left(Batteries::default()).len(), 5);
+        assert_eq!(left(Batteries { controllers: false, keyboards: false, ..Default::default() }), ["mouse", "ears", "else"]);
+        assert_eq!(left(Batteries { mice: false, headphones: false, ..Default::default() }), ["pad", "keys", "else"]);
+    }
+    #[test]
+    fn one_device_is_hidden_or_renamed_by_any_of_its_ids() {
+        let both = Device { ids: vec!["air".into(), "cable".into()], ..device("G502", Kind::Mouse) };
+        let all = [both.clone(), device("other", Kind::Mouse)];
+        let mut b = Batteries::default();
+        b.rename(&both.ids, "  Desk  ");
+        assert_eq!(b.wanted(&all)[0].name, "Desk");
+        assert_eq!(b.name_of(&["cable".into()]), Some("Desk"), "found only one way");
+        b.rename(&both.ids, " ");
+        assert!(b.names.is_empty());
+        b.hide(&both.ids, true);
+        b.hide(&both.ids, true);
+        assert_eq!((b.hidden.len(), b.wanted(&all).len(), b.is_hidden(&["air".into()])), (2, 1, true));
+        b.hide(&both.ids, false);
+        assert_eq!((b.hidden.len(), b.wanted(&all).len()), (0, 2));
     }
     #[test]
     fn a_single_bar_becomes_two() {

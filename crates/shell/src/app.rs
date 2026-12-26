@@ -256,6 +256,7 @@ pub struct App {
     visible: bool,
     /// The player whose sound moves the bars.
     listening: Option<String>,
+    watching_audio: bool,
     used: (String, i64),
     /// The last notification shown, and when.
     said: (String, Instant),
@@ -400,6 +401,7 @@ impl App {
             game: false,
             visible: true,
             listening: None,
+            watching_audio: false,
             used: (String::new(), util::now()),
             said: (String::new(), Instant::now()),
             failed: 0,
@@ -685,6 +687,16 @@ impl App {
         if batteries != self.batteries.0 {
             self.batteries.0 = batteries;
             let _ = self.to.devices.send(devices::Cmd::Watch(batteries));
+        }
+        // Only enumerate audio sessions while per-app controls are visible.
+        let watch = match self.panel() {
+            Some(What::Quick(Quick::Sound)) => true,
+            Some(What::Home) => self.st.cfg.home.media && self.st.visible_track().is_some(),
+            _ => false,
+        };
+        if watch != self.watching_audio {
+            self.watching_audio = watch;
+            let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         }
         // The second hand: a running timer, or a song that is being looked at.
         let home = self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home);
@@ -2269,8 +2281,6 @@ impl App {
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
         self.rest_search(matches!(w, What::Quick(Quick::Bluetooth | Quick::Device)));
-        let watch = matches!(w, What::Quick(Quick::Sound));
-        let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         match w {
             What::Start => {
                 self.st.up = util::up_seconds();
@@ -2357,7 +2367,6 @@ impl App {
         if matches!(p.what, What::Welcome(_)) && !self.st.cfg.general.welcomed {
             self.set(|c| c.general.welcomed = true);
         }
-        let _ = self.to.audio.send(audio::Cmd::Watch(false));
         self.focus = None;
         self.soft = false;
         self.switch_cursor = None;

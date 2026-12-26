@@ -767,7 +767,7 @@ mod tests {
     use super::*;
     #[test]
     fn music_switch_controls_playing_and_paused_tracks_in_the_pill() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false });
         st.track = Some(os::media::Track {
             app: "Player".into(),
             title: "Song".into(),

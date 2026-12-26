@@ -14,7 +14,7 @@ use windows::Win32::UI::Input::KeyboardAndMouse::GetDoubleClickTime;
 use windows::Win32::UI::Shell::*;
 use windows::Win32::UI::WindowsAndMessaging::*;
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Icon {
     pub hwnd: isize,
     pub uid: u32,
@@ -192,7 +192,7 @@ impl Restart {
     fn remember(&mut self, i: &Icon, owner: impl Fn(isize) -> u32) {
         // A delete can precede the first tick of a restart. Ignore ordinary deletes
         // while the taskbar from the last tick is still alive.
-        if !i.available() || (self.wait == 0 && owner(self.bar) != 0) {
+        if i.hidden || i.of_windows() || i.image.is_none() || (self.wait == 0 && owner(self.bar) != 0) {
             return;
         }
         let pid = owner(i.hwnd);

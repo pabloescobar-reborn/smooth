@@ -2365,11 +2365,6 @@ impl App {
     }
 }
 
-/// Whether touching the screen edge should call back a hidden bar.
-pub(crate) fn can_edge_reveal(side: Side, waiting_reveal: bool, game: bool, covered: bool, at_edge: bool, button_held: bool) -> bool {
-    side != Side::Here && !waiting_reveal && !game && !covered && at_edge && !button_held
-}
-
 /// Start the interface and stay in it until the end.
 pub fn start(run: Run) -> Result<()> {
     unsafe { RoInitialize(RO_INIT_SINGLETHREADED)? };

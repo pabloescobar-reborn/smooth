@@ -760,7 +760,13 @@ impl App {
                     util::give_back();
                 }
             }
-            Tick::TrayClick => self.tray_click = None,
+            Tick::TrayClick => {
+                self.tray_click = None;
+                let ours = self.is_bar(wins::foreground());
+                if !ours && !self.soft && self.lent.is_none() && matches!(self.panel(), Some(What::Quick(_))) {
+                    self.close(false);
+                }
+            }
             Tick::Reserve => self.reserve(),
             // Each of them alone would mean to paint everything again, and that while a list is moving.
             Tick::Icons if self.waiting(Tick::Rest) => self.after(Tick::Icons, 60),
@@ -791,6 +797,10 @@ impl App {
                 } else if self.claiming.is_some() {
                     // That was the menu of Windows giving the keyboard back to the program before it.
                     return self.after(Tick::Claim, 0);
+                }
+                // The first click on an icon may bring its program forward; the second one still needs the icon.
+                if !on && self.tray_click.is_some() {
+                    return;
                 }
                 if self.desk().is_some_and(|n| self.screens[n].input == h) {
                     self.at_desk = on;

@@ -194,7 +194,7 @@ pub fn draw(ui: &mut Ui, w: &What) {
             if st.devices.is_empty() {
                 return ui.empty(a, g::HEADPHONES, tr("Nothing connected"), tr("Switch on a controller or headphones"));
             }
-            ui.out.body = Some((a, st.devices.len() as f32 * DEVICE));
+            ui.scrolls(a, st.devices.len() as f32 * DEVICE);
         }
         Island::Ai => limits(ui, a),
         Island::Github => github(ui, a),

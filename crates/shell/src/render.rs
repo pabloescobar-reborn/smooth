@@ -229,7 +229,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         }
         // The page with the island on, with a name of one's own and one device left out; and the same while a name is written.
         "settings-batteries" | "settings-batteries-name" => {
-            st.cfg.bar.order.push(Island::Batteries);
+            st.cfg.bar.send(Island::Batteries, Some(Edge::Top));
             st.cfg.batteries.rename(&["Mouse".into()], "Desk mouse");
             st.cfg.batteries.hide(&["Keyboard".into()], true);
             st.seen = st.devices.clone();

@@ -519,9 +519,9 @@ fn rows(l: &mut List, p: Page) {
 fn batteries(l: &mut List) {
     let st = l.ui.st;
     let (cfg, b) = (&st.cfg, &st.cfg.batteries);
-    let on = cfg.bar.order.contains(&Island::Batteries);
+    let on = cfg.bar.edge_of(Island::Batteries).is_some();
     l.section(tr("On the bar"));
-    l.switch(tr("Show on the bar"), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Batteries) } else { c.bar.order.push(Island::Batteries) })));
+    l.switch(tr("Show on the bar"), "", on, Act::Set(Rc::new(move |c| c.bar.send(Island::Batteries, (!on).then_some(Edge::Top)))));
     if !on {
         l.note(tr("The island is off, so nothing is read and nothing is said. What is set here counts once it is on."));
     }

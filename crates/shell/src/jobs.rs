@@ -30,6 +30,7 @@ pub enum Msg {
     /// The addresses are now looked up by this service, or it was not to be.
     Dns(String, bool),
     Screens(Vec<os::power::Screen>),
+    Schemes((Option<os::power::Mode>, Vec<os::power::Plan>)),
     InUse(os::privacy::InUse),
     Notes(os::notify::Event),
     Tray(os::tray::Event),

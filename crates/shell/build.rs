@@ -5,7 +5,7 @@ fn main() {
     r.set_icon("res/smooth.ico")
         .set_manifest_file("res/smooth.manifest")
         .set("ProductName", "Smooth")
-        .set("FileDescription", "Smooth - Native Windows 11 desktop shell")
+        .set("FileDescription", "Smooth")
         .set("CompanyName", "Smooth contributors")
         .set("OriginalFilename", "smooth.exe")
         .set("InternalName", "smooth")

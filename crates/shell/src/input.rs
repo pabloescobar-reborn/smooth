@@ -1315,7 +1315,7 @@ impl App {
             self.open(What::Switcher, Some(self.switch_screen.unwrap_or_else(|| self.here())), None);
         }
     }
-    fn end_switch(&mut self, back: bool) {
+    pub fn end_switch(&mut self, back: bool) {
         if self.panel() == Some(&What::Switcher) {
             self.close(back);
         } else {

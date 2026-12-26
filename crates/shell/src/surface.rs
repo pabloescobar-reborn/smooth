@@ -1033,19 +1033,26 @@ impl Surface {
             self.key = key;
             let ring = self.page.ring.as_ref().and_then(|f| f.at());
             let mut next = Page::new(cx, &self.glass)?;
-            // The selection frame crosses over from the old page.
-            if let Some(at) = ring {
-                let f = Frame::new(cx.gfx, (px(r, cx.scale).w, px(r, cx.scale).h), (2.0 * cx.scale).round(), cx.pal.accent)?;
-                f.go(at, 12.0 * cx.scale, None, Duration::ZERO)?;
-                next.stage.Children()?.InsertAtTop(&f.visual)?;
-                next.size = px(r, cx.scale);
-                self.glass.pin(&next.root, next.size.w, next.size.h)?;
-                self.glass.pin(&next.above, next.size.w, next.size.h)?;
-                next.ring = Some(f);
-            }
-            next.paint(cx, &self.glass, what, r, false, None)?;
+            let mut fill = || -> Result<()> {
+                // The selection frame crosses over from the old page.
+                if let Some(at) = ring {
+                    let f = Frame::new(cx.gfx, (px(r, cx.scale).w, px(r, cx.scale).h), (2.0 * cx.scale).round(), cx.pal.accent)?;
+                    f.go(at, 12.0 * cx.scale, None, Duration::ZERO)?;
+                    next.stage.Children()?.InsertAtTop(&f.visual)?;
+                    next.size = px(r, cx.scale);
+                    self.glass.pin(&next.root, next.size.w, next.size.h)?;
+                    self.glass.pin(&next.above, next.size.w, next.size.h)?;
+                    next.ring = Some(f);
+                }
+                next.paint(cx, &self.glass, what, r, false, None)
+            };
+            // Half a page must not stay behind.
+            fill().inspect_err(|_| next.remove(&self.glass))?;
             let (out, into) = (cx.motion.content_out(), cx.motion.content_in());
-            if !into.is_zero() {
+            let enter = || -> Result<()> {
+                if into.is_zero() {
+                    return Ok(());
+                }
                 let (ax, ay) = self.glass.anchor();
                 for v in [&next.root, &next.above] {
                     fade(v, Some(0.0), 1.0, into, out.mul_f32(0.5))?;
@@ -1060,10 +1067,14 @@ impl Surface {
                     push(cx, new, Some(24.0), side, 0.0)?;
                     push(cx, old, None, side, -12.0)?;
                 }
-            }
+                Ok(())
+            };
+            // The pages change places even if they do not move: one of them would stay for good.
+            let entered = enter();
             let was = std::mem::replace(&mut self.page, next);
-            was.leave(out)?;
+            let left = was.leave(out);
             self.old.push((was, Instant::now() + out));
+            entered.and(left)?;
         } else if sized || other || dirty & views::topics(what) != 0 {
             self.page.paint(cx, &self.glass, what, r, false, None)?;
         }
@@ -1079,7 +1090,7 @@ impl Surface {
         }
         let mut next = Page::new(cx, &self.glass)?;
         next.start = self.page.bodies.iter().map(|b| b.scroll).collect();
-        next.paint(cx, &self.glass, &self.what, self.rect, false, None)?;
+        next.paint(cx, &self.glass, &self.what, self.rect, false, None).inspect_err(|_| next.remove(&self.glass))?;
         std::mem::replace(&mut self.page, next).remove(&self.glass);
         Ok(())
     }

@@ -3,6 +3,41 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.8.0
+
+Fixes and features that others offered to the original project, fitted to the two bars. Each keeps its author's name in the history.
+
+### New
+
+- Apps show their unread badge on their icon in the dock.
+- A right click on an app lists what it offers itself, such as recent folders and new windows.
+- Night light switches on and off directly from its tile.
+- Batteries of mouse, keyboard, headphones and controllers, as an island. Switch it on in the settings, under Batteries.
+- The graphics card as an island: load, temperature, memory and the apps that use it. Switch it on under Bars.
+- Search forgives a wrong letter and remembers what you chose.
+- Type "vol 50" or "br 70" in Start to set volume or brightness.
+- Copy the text in a screenshot. It is read on your PC.
+- Caps Lock and a new sound output show in the pill for a moment.
+- Show desktop, in the right-click menu of the bars and as a tile.
+- Hibernate in the power menu, if Windows has it switched on.
+- Seconds on the clock. Switch them on under Bars.
+- Lyrics in the pill. They are off, because the name of the song is sent to lrclib.net.
+- Each browser profile has its own button in the dock.
+
+### Fixed
+
+- Notifications make their sound again, and cleared ones stay away.
+- Tray icons can be clicked twice, and come back after Explorer has restarted.
+- Windows shrink towards their icon in the dock.
+- A preview closes with its last window, and stays open while the pointer is on its way there.
+- Start opens on the screen with the pointer.
+- A hidden bar stays away in games and while something is dragged.
+- Repeating events in calendars are on the right days.
+- "timer 5-10 min" and "5,000+500" are understood.
+- Telephone numbers are no longer taken for login codes.
+- Chinese, Japanese and Korean can be typed in all fields.
+- Quick settings open faster, and notifications are looked at less often.
+
 ## 0.7.0
 
 ### New

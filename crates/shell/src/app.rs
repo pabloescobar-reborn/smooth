@@ -26,7 +26,7 @@ use smooth_motion::{Motion, Speed, Style};
 use smooth_platform as os;
 use smooth_platform::{audio, devices, keys, media, net, notify, power, taskbar, tray, util, wins};
 use std::collections::HashMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::sync::mpsc::{Receiver, Sender};
@@ -120,6 +120,13 @@ const CODE: Duration = Duration::from_secs(45);
 /// How often to look for a new version, in milliseconds.
 const LOOK: u64 = 6 * 60 * 60_000;
 
+const CONFIG: &str = "config.toml";
+const TODOS: &str = "todos.json";
+const OWN: &str = "events.json";
+const STASH: &str = "stash.json";
+const SCREEN: &str = "screen.json";
+const HABITS: &str = "habits.json";
+
 /// What must be written to disk.
 #[derive(Default)]
 pub struct Unsaved {
@@ -196,6 +203,7 @@ pub struct App {
     timers: Vec<(Tick, Instant)>,
     pub night_light: smooth_core::night_light::Switch,
     pub unsaved: Unsaved,
+    writer: store::Writer,
     lister: wins::Lister,
     walls: HashMap<isize, Rc<Bitmap>>,
     /// How full each limit was at the last look: account, limit, length.
@@ -301,7 +309,7 @@ fn power_source_changed(before: Option<power::Battery>, after: Option<power::Bat
 impl App {
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
-        let cfg = Config::load(&file("config.toml"));
+        let cfg = Config::load(&file(CONFIG));
         let look = util::system_look();
         win::register()?;
         let host = win::host()?;
@@ -311,11 +319,11 @@ impl App {
         let mut st = State::new(cfg, look);
         st.user = util::user_name();
         st.me = smooth_platform::account::who();
-        st.todos = store::load(&file("todos.json"));
-        st.own = store::load(&file("events.json"));
-        st.stash = store::load(&file("stash.json"));
-        st.screen = store::load(&file("screen.json"));
-        st.habits = store::load(&file("habits.json"));
+        st.todos = store::load(&file(TODOS));
+        st.own = store::load(&file(OWN));
+        st.stash = store::load(&file(STASH));
+        st.screen = store::load(&file(SCREEN));
+        st.habits = store::load(&file(HABITS));
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
@@ -332,6 +340,10 @@ impl App {
             loader: Loader::new(&link),
         };
         let _ = to.devices.send(devices::Cmd::ListenOnly(st.cfg.batteries.listen_only));
+        let writer = {
+            let link = link.clone();
+            store::Writer::new(move |p| link.send(Msg::NotSaved(p.to_path_buf())))
+        };
         let mut a = App {
             gfx,
             st,
@@ -347,6 +359,7 @@ impl App {
             timers: vec![],
             night_light: Default::default(),
             unsaved: Unsaved::default(),
+            writer,
             lister: wins::Lister::default(),
             walls: HashMap::new(),
             used_up: HashMap::new(),
@@ -1060,7 +1073,7 @@ impl App {
             }
             Ev::Ending => {
                 self.screen_time();
-                self.save();
+                self.save_now();
             }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
@@ -1321,6 +1334,7 @@ impl App {
             }
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
+            Msg::NotSaved(p) => self.not_saved(&p),
             Msg::Windows(wins::Change::List) => self.after(Tick::Windows, 40),
             Msg::Windows(wins::Change::Foreground) => {
                 if self.game {
@@ -2734,25 +2748,25 @@ impl App {
 
     pub fn save(&mut self) {
         let u = std::mem::take(&mut self.unsaved);
-        let st = &self.st;
+        let (st, to) = (&self.st, &self.writer);
         let mut ok = true;
         if u.config {
-            ok &= st.cfg.save(&file("config.toml")).is_ok();
+            ok &= st.cfg.text().and_then(|t| to.write(file(CONFIG), t.into_bytes())).is_ok();
         }
         if u.todos {
-            ok &= store::save(&file("todos.json"), &st.todos).is_ok();
+            ok &= to.save(file(TODOS), &st.todos).is_ok();
         }
         if u.own {
-            ok &= store::save(&file("events.json"), &st.own).is_ok();
+            ok &= to.save(file(OWN), &st.own).is_ok();
         }
         if u.stash {
-            ok &= store::save(&file("stash.json"), &st.stash).is_ok();
+            ok &= to.save(file(STASH), &st.stash).is_ok();
         }
         if u.screen {
-            ok &= store::save(&file("screen.json"), &st.screen).is_ok();
+            ok &= to.save(file(SCREEN), &st.screen).is_ok();
         }
         if u.habits {
-            ok &= store::save(&file("habits.json"), &st.habits).is_ok();
+            ok &= to.save(file(HABITS), &st.habits).is_ok();
         }
         if !ok {
             // The disk may be full or busy; what is not written yet is not forgotten.
@@ -2760,13 +2774,32 @@ impl App {
             self.later(Tick::Save, 30_000);
         }
     }
+    /// The same for a file that could not be written on the other thread.
+    fn not_saved(&mut self, path: &Path) {
+        let u = &mut self.unsaved;
+        match path.file_name().and_then(|n| n.to_str()) {
+            Some(CONFIG) => u.config = true,
+            Some(TODOS) => u.todos = true,
+            Some(OWN) => u.own = true,
+            Some(STASH) => u.stash = true,
+            Some(SCREEN) => u.screen = true,
+            Some(HABITS) => u.habits = true,
+            _ => return,
+        }
+        self.after(Tick::Save, 30_000);
+    }
+    /// Save, and wait for the disk: the program or the computer may be gone in a moment.
+    pub fn save_now(&mut self) {
+        self.save();
+        self.writer.finish();
+    }
 
     pub fn quit(&mut self) {
         self.quit = true;
     }
     fn leave(&mut self) {
         self.screen_time();
-        self.save();
+        self.save_now();
         audio::stop_listening();
         keys::stop();
         tray::stop();

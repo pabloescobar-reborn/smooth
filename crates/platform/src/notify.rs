@@ -212,16 +212,16 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                     listing = None;
                 }
             }
-            let Some(l) = listing.take().or_else(|| l.GetNotificationsAsync(NotificationKinds::Toast).ok()) else {
+            let Some(job) = listing.take().or_else(|| l.GetNotificationsAsync(NotificationKinds::Toast).ok()) else {
                 looks.again();
                 continue;
             };
             // 0 is "started".
-            if l.Status().is_ok_and(|s| s.0 == 0) {
-                listing = Some(l);
+            if job.Status().is_ok_and(|s| s.0 == 0) {
+                listing = Some(job);
                 continue;
             }
-            let Ok(list) = l.GetResults() else {
+            let Ok(list) = job.GetResults() else {
                 looks.again();
                 continue;
             };

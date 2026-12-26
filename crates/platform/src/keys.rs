@@ -263,6 +263,10 @@ impl Machine {
             self.alt_kept = true;
             return Verdict { swallow: true, mask: false, key: down.then_some(Key::Switch(self.shift)) };
         }
+        // Ctrl+Esc is the standard Windows fallback for Start; Ctrl+Shift+Esc stays Task Manager.
+        if on.win && v == VK_ESCAPE && !self.win && !self.alt && !self.shift && (self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize]) {
+            return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Win) };
+        }
         if on.switching && self.alt {
             self.alt_kept = true;
             return Verdict { swallow: true, mask: false, key: down.then_some(Key::SwitchKey(vk)) };
@@ -634,6 +638,20 @@ mod tests {
         m.step(ALT, true, &ALL, 0, false);
         m.agree(LWIN, Held { win: false, alt: false, shift: false, ctrl: false }, 0);
         assert_eq!(run(&mut m, &ALL, &[(LWIN, true), (LWIN, false)])[1].key, Some(Key::Win));
+    }
+    #[test]
+    fn ctrl_esc_opens_start() {
+        const CTRL: u16 = VK_LCONTROL.0;
+        const ESC: u16 = VK_ESCAPE.0;
+        let v = run(&mut Machine::default(), &ALL, &[(CTRL, true), (ESC, true), (ESC, true), (ESC, false), (CTRL, false)]);
+        assert_eq!(v[1], Verdict { swallow: true, mask: false, key: Some(Key::Win) });
+        assert_eq!(v[2], Verdict { swallow: true, ..Default::default() }, "holding the key does not repeat");
+        assert!(v[3].swallow && !v[4].swallow);
+        // Ctrl+Shift+Esc stays Task Manager, and handing Win back to Windows leaves Ctrl+Esc alone.
+        let v = run(&mut Machine::default(), &ALL, &[(CTRL, true), (VK_LSHIFT.0, true), (ESC, true), (ESC, false)]);
+        assert!(v.iter().all(|v| *v == Verdict::default()));
+        let v = run(&mut Machine::default(), &On { win: false, ..ALL }, &[(CTRL, true), (ESC, true), (ESC, false), (CTRL, false)]);
+        assert!(v.iter().all(|v| *v == Verdict::default()));
     }
     #[test]
     fn everything_off_changes_nothing() {

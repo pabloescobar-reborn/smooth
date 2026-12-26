@@ -158,6 +158,7 @@ impl App {
                 self.close(false);
                 wins::activate(h);
             }
+            Act::CloseWindow(h) if self.panel() == Some(&What::Switcher) => self.close_switch_window(h),
             Act::CloseWindow(h) => {
                 wins::close(h);
                 if matches!(self.panel(), Some(What::Windows(_))) {

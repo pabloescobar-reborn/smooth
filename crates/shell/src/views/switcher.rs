@@ -59,7 +59,7 @@ pub fn draw(ui: &mut Ui) {
         s.role = Role::Radio(on);
         s.glow = None;
         let mut t = rect(r.x + 10.0, r.y + 5.0, r.w - 14.0, 22.0);
-        ui.picture(&IconRef::App(id), t.cut_left(18.0).center(17.0, 17.0));
+        ui.picture(&IconRef::App(id.clone()), t.cut_left(18.0).center(17.0, 17.0));
         t.cut_left(7.0);
         if i < 9 {
             ui.center(&(i + 1).to_string(), t.cut_right(18.0), 11.0, 600, c.faint);
@@ -67,7 +67,10 @@ pub fn draw(ui: &mut Ui) {
         ui.text(&win.title, t, 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
         let shot = rect(r.x + 7.0, r.y + 30.0, r.w - 14.0, r.h - 37.0);
         ui.p.fill(shot, 11.0, c.card);
-        // Minimised ones as well: the window manager keeps the last picture of them.
+        if win.minimized {
+            // The window manager keeps the last picture of it, which covers this. One that was never open has none.
+            ui.picture(&IconRef::App(id), shot.center(48.0, 48.0));
+        }
         ui.out.thumbs.push((*hwnd, shot));
     }
 }

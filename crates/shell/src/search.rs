@@ -5,6 +5,7 @@ use smooth_core::i18n::tr;
 use smooth_core::removal::Remove;
 use smooth_core::search::Level;
 use smooth_core::{calc, quickadd, search};
+use smooth_platform::apps::App;
 
 // An explicit command outranks even a multi-word match on an app or window.
 const COMMAND_SCORE: i32 = i32::MAX;
@@ -58,16 +59,19 @@ fn hit(title: &str, sub: &str, icon: IconRef, kind: &'static str, act: Act, scor
     Hit { title: title.into(), sub: sub.into(), icon, act, kind, more: vec![], score }
 }
 
-pub fn app_hit(st: &State, id: &str, score: i32) -> Hit {
-    let key = st.cfg.bar.icons.get(id).cloned().unwrap_or(id.into());
+fn app_hit(st: &State, app: &App, score: i32) -> Hit {
+    let id = app.id.as_str();
+    let key = st.cfg.bar.icons.get(id).cloned().unwrap_or_else(|| id.into());
     let game = id.starts_with("steam:");
-    let mut h = hit(&st.app_name(id), "", IconRef::App(key), if game { tr("Game") } else { tr("App") }, Act::Launch(id.into()), score);
-    h.more = with_app(st, id).concat();
+    let mut h = hit(&app.name, "", IconRef::App(key), if game { tr("Game") } else { tr("App") }, Act::Launch(id.into()), score);
+    h.more = app_actions(st, id, Some(app)).concat();
     h
 }
 /// Where the program of an app is.
 pub fn place(st: &State, id: &str) -> Option<(char, &'static str, Act)> {
-    let a = st.app(id);
+    app_place(id, st.app(id))
+}
+fn app_place(id: &str, a: Option<&App>) -> Option<(char, &'static str, Act)> {
     let act = match a {
         // A pinned program goes by its path.
         None if id.contains(":\\") => Act::Reveal(id.into()),
@@ -79,11 +83,14 @@ pub fn place(st: &State, id: &str) -> Option<(char, &'static str, Act)> {
 }
 /// What else can be done with an app: to run it, to have it at hand, to be rid of it.
 pub fn with_app(st: &State, id: &str) -> [Vec<(char, &'static str, Act)>; 3] {
+    app_actions(st, id, st.app(id))
+}
+fn app_actions(st: &State, id: &str, app: Option<&App>) -> [Vec<(char, &'static str, Act)>; 3] {
     let mut run = vec![];
     if !id.starts_with("steam:") {
         run.push((g::SHIELD, tr("Run as administrator"), Act::Admin(id.into())));
     }
-    run.extend(place(st, id));
+    run.extend(app_place(id, app));
     if let Some((family, _)) = id.split_once('!') {
         run.push((g::SETTINGS, tr("App settings"), Act::Url(format!("ms-settings:appsfeatures-app?{family}"))));
     }
@@ -92,7 +99,7 @@ pub fn with_app(st: &State, id: &str) -> [Vec<(char, &'static str, Act)>; 3] {
     v.push(if start { (g::UNPIN, tr("Unpin from Start"), Act::StartPin(id.into(), false)) } else { (g::PIN, tr("Pin to Start"), Act::StartPin(id.into(), true)) });
     let bar = st.pins().iter().any(|p| p == id);
     v.push(if bar { (g::UNPIN, tr("Unpin from the bar"), Act::Unpin(id.into())) } else { (g::PIN, tr("Pin to the bar"), Act::Pin(id.into())) });
-    let gone = match st.app(id).map_or(&Remove::No, |a| &a.remove) {
+    let gone = match app.map_or(&Remove::No, |a| &a.remove) {
         Remove::No => vec![],
         // Steam asks by itself, and the list of Windows has a button of its own.
         Remove::Steam(_) => vec![(g::DELETE, tr("Uninstall…"), Act::Uninstall(id.into()))],
@@ -140,7 +147,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         if let Some(s) = by_name.max(by_target) {
             // Something already open or pinned is more likely to be meant.
             let known = st.tasks.iter().any(|t| t.id == a.id) as i32 * 25;
-            v.push(app_hit(st, &a.id, s + known + st.habits.lift(q, &a.id)));
+            v.push(app_hit(st, a, s + known + st.habits.lift(q, &a.id)));
         }
     }
     let quiet = st.sound.mic == Some(true);
@@ -278,6 +285,15 @@ mod tests {
         st.can_hibernate = false;
         assert!(!listed(&st));
         assert!(!results(&st, "hiber").iter().any(|h| matches!(h.act, Act::Session(Session::Hibernate))));
+    }
+    #[test]
+    fn a_hit_uses_the_matched_app_for_its_name_and_actions() {
+        let st = state();
+        let app = App { id: "notes".into(), name: "Notes".into(), target: r"C:\Notes\notes.exe".into(), remove: Remove::Entry(Default::default()), ..Default::default() };
+        let h = app_hit(&st, &app, 100);
+        assert_eq!(h.title, app.name);
+        assert!(h.more.iter().any(|m| matches!(&m.2, Act::Reveal(path) if path == &app.target)));
+        assert!(h.more.iter().any(|m| matches!(&m.2, Act::Open(What::Menu(Menu::Uninstall(id))) if id == &app.id)));
     }
     #[test]
     fn pinning_from_the_results_can_be_taken_back() {

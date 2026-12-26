@@ -206,7 +206,14 @@ pub fn stats(link: &Link) -> Sender<Option<bool>> {
                 top = t;
             }
             let now = s.sample();
-            link.send(Msg::Stats(now, top.map(|m| s.top(6, m))));
+            let list = match top {
+                Some(m) => Some(s.top(6, m)),
+                None => {
+                    s.clear_top();
+                    None
+                }
+            };
+            link.send(Msg::Stats(now, list));
         }
     });
     tx

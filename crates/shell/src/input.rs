@@ -355,7 +355,7 @@ impl App {
             if self.soft {
                 self.close(false);
             }
-            self.shown.tip = Some(Panel { what: What::Tip(t), monitor: mon, from: r, by: None });
+            self.shown.tip = Some(Panel { what: What::Tip(t), monitor: mon, from: r });
             self.dirty |= topic::VIEW;
         }
     }
@@ -865,7 +865,10 @@ impl App {
                 self.later(Tick::Files, 120);
                 self.dirty |= topic::SEARCH;
             }
-            Field::Town => self.later(Tick::Towns, 350),
+            Field::Town => {
+                self.st.asking_towns = self.st.draft(f).trim().chars().count() >= 2;
+                self.later(Tick::Towns, 350)
+            }
             Field::Filter => self.filter_switcher(),
             Field::Clips => self.first_clip(),
             _ => {}
@@ -1328,7 +1331,7 @@ impl App {
         let Some(s) = self.screens.iter().find(|s| s.m.id == id) else { return };
         let (ux, uy) = s.point(x - s.m.x, y - s.m.y);
         let side = if ux + 180.0 > s.ctx.w { -90.0 } else { 90.0 };
-        self.shown.picker = Some(Panel { what: What::Tip(text), monitor: id, from: rect(ux + side - 20.0, uy + 10.0, 40.0, 20.0), by: None });
+        self.shown.picker = Some(Panel { what: What::Tip(text), monitor: id, from: rect(ux + side - 20.0, uy + 10.0, 40.0, 20.0) });
         self.dirty |= topic::VIEW;
     }
 }

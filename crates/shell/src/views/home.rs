@@ -1,8 +1,9 @@
-//! The pill's main panel: music, timer, things kept, the day.
+//! The panels of the pill and of the clock: music, timer, things kept, the day.
 use super::bar::{greeting, music_color};
 use crate::state::*;
 use crate::ui::*;
 use smooth_compose::Align;
+use smooth_core::config::Island;
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::i18n::{capital, long_date, month, tr, weekday_short};
 use smooth_core::stash::StashKind;
@@ -35,20 +36,27 @@ fn agenda_height(st: &State) -> f32 {
     }
 }
 
-/// How high everything below the greeting is.
-fn tall(st: &State) -> f32 {
+/// Whether there is music, a timer and the calendar. What has to do with time belongs to the clock (`day`), unless there
+/// is none on the bars.
+fn has(st: &State, day: bool) -> (bool, bool, bool) {
     let h = &st.cfg.home;
+    let time = day || st.cfg.bar.edge_of(Island::Clock).is_none();
+    (h.media && !day && st.track.is_some(), h.timer && time, h.calendar && time)
+}
+/// How high everything below the greeting is.
+fn tall(st: &State, day: bool) -> f32 {
+    let (music, time, calendar) = has(st, day);
     let mut y = 0.0;
-    if h.media && st.track.is_some() {
+    if music {
         y += 116.0 + 10.0;
     }
-    if h.timer {
+    if time {
         y += 52.0 + 10.0;
     }
     if let Some(t) = tab(st) {
         y += 36.0 + 10.0 + long(st, t) + 10.0;
     }
-    if h.calendar {
+    if calendar {
         let rows = if st.month { weeks(st).1 } else { 1 };
         y += 34.0 + 22.0 + rows as f32 * WEEK + 8.0 + agenda_height(st) + 8.0 + 40.0 + PAD - 4.0;
     }
@@ -58,8 +66,8 @@ const HEAD: f32 = PAD + 50.0 + 12.0;
 const WEEK: f32 = 40.0;
 /// The round buttons next to the clock.
 const ROUND: f32 = 36.0;
-pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
-    (W, (HEAD + tall(st)).min(ctx.h - 24.0))
+pub fn size(st: &State, ctx: Ctx, day: bool) -> (f32, f32) {
+    (W, (HEAD + tall(st, day)).min(ctx.h - 24.0))
 }
 /// How many of a list are shown at first: the calendar below should not be out of reach.
 fn few(st: &State, t: Tab) -> usize {
@@ -87,7 +95,7 @@ fn foot(st: &State, t: Tab, shown: usize) -> f32 {
     }
 }
 
-pub fn draw(ui: &mut Ui) {
+pub fn draw(ui: &mut Ui, day: bool) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
     let mut head = a.cut_top(50.0);
@@ -114,19 +122,18 @@ pub fn draw(ui: &mut Ui) {
     ui.text(&greeting(st), rect(head.x, head.y + 2.0, head.w, 26.0), 19.0, 600, c.text);
     ui.text(&capital(&long_date(st.today())), rect(head.x, head.y + 28.0, head.w, 18.0), 12.5, 400, c.dim);
     // Everything below scrolls as one, lists included, down to the edge of the glass.
-    ui.scrolls(rect(a.x - 6.0, a.y, a.w + 12.0, a.h + PAD), tall(st));
+    ui.scrolls(rect(a.x - 6.0, a.y, a.w + 12.0, a.h + PAD), tall(st, day));
 }
 
-pub fn body(ui: &mut Ui) {
+pub fn body(ui: &mut Ui, day: bool) {
     let st = ui.st;
     let mut a = ui.p.area().inset(6.0, 0.0);
-    let h = &st.cfg.home;
-    if h.media && st.track.is_some() {
+    let (music, time, days) = has(st, day);
+    if music {
         media(ui, a.cut_top(116.0));
-
         a.cut_top(10.0);
     }
-    if h.timer {
+    if time {
         timer(ui, a.cut_top(52.0));
         a.cut_top(10.0);
     }
@@ -165,7 +172,7 @@ pub fn body(ui: &mut Ui) {
             entries(ui, list, on, few(st, on));
         }
     }
-    if h.calendar {
+    if days {
         calendar(ui, a);
     }
 }

@@ -70,9 +70,41 @@ choice!(
     /// What the top bar is made of: the glass of everything else, nothing at all, or a colour.
     Skin { Glass, Clear, Black, Graphite, Midnight, Ocean, Forest, Plum, Sunset, Rose, Sky, Paper }
 );
+choice!(
+    /// One of the small tiles in quick settings.
+    Tile {
+        Quiet,
+        Focus,
+        Dark,
+        Screenshot,
+        Picker,
+        Night,
+        Cast,
+        Access,
+        WindowsDark,
+        Awake,
+        Tasks,
+        Calculator,
+        Terminal,
+        Files,
+        Clipboard,
+        Wallpaper,
+        Hotspot,
+        Vpn,
+        Display,
+        Keyboard,
+        Windows,
+        Lock,
+        Sleep
+    }
+);
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });
 
 impl Skin {
+    /// Dark or light; `None` if it follows the theme.
+    pub fn dark(self) -> Option<bool> {
+        self.colours().map(|_| !matches!(self, Skin::Rose | Skin::Sky | Skin::Paper))
+    }
     /// The colour at the top, the one at the bottom, and the one that stands out from both.
     pub fn colours(self) -> Option<[u32; 3]> {
         Some(match self {
@@ -211,6 +243,19 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub quick: QuickCfg,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct QuickCfg {
+    /// The small tiles, in order.
+    pub tiles: Vec<Tile>,
+}
+impl Default for QuickCfg {
+    fn default() -> Self {
+        Self { tiles: Tile::ALL[..8].to_vec() }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -272,6 +317,8 @@ pub struct Bar {
     /// What is left free above and below it where it floats.
     pub top_gap: f32,
     pub top_skin: Skin,
+    /// The one it had when the theme was the other way round.
+    pub other_skin: Skin,
     pub top_shadow: bool,
     /// How much of its colour each bar gives up: 0 as it is, 1 only blurred glass.
     pub top_clear: f32,
@@ -422,6 +469,7 @@ impl Default for Bar {
             top_height: 40.0,
             top_gap: 6.0,
             top_skin: Skin::Glass,
+            other_skin: Skin::Glass,
             top_shadow: true,
             top_clear: 0.0,
             dock_clear: 0.0,
@@ -692,6 +740,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            quick: section(&t, "quick"),
         };
         if let Some(old) = t.get("bar").and_then(|b| b.as_table()) {
             c.bar.split_up(old);
@@ -699,7 +748,25 @@ impl Config {
         c.repair();
         c
     }
+    /// Everything dark or everything light. A colour of the top bar gives way to the one it had on the other side.
+    pub fn darken(&mut self, dark: bool) {
+        self.look.theme = if dark { Theme::Dark } else { Theme::Light };
+        let b = &mut self.bar;
+        if b.top_skin.dark().is_some_and(|d| d != dark) {
+            std::mem::swap(&mut b.top_skin, &mut b.other_skin);
+            if b.top_skin.dark() != Some(dark) {
+                b.top_skin = if dark { Skin::Black } else { Skin::Paper };
+            }
+        }
+    }
     pub fn repair(&mut self) {
+        let mut tiles = vec![];
+        self.quick.tiles.retain(|t| {
+            !tiles.contains(t) && {
+                tiles.push(*t);
+                true
+            }
+        });
         let mut seen = std::collections::HashSet::new();
         for z in Zone::ALL {
             self.bar.zone_mut(z).retain(|i| i.may_go(z.edge()) && seen.insert(*i));
@@ -749,6 +816,22 @@ impl Config {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn dark_and_light_take_the_bar_along() {
+        let mut c = Config::default();
+        c.bar.top_skin = Skin::Midnight;
+        c.darken(false);
+        assert_eq!((c.look.theme, c.bar.top_skin), (Theme::Light, Skin::Paper));
+        c.bar.top_skin = Skin::Sky;
+        c.darken(true);
+        assert_eq!((c.look.theme, c.bar.top_skin), (Theme::Dark, Skin::Midnight));
+        c.darken(false);
+        assert_eq!(c.bar.top_skin, Skin::Sky);
+        // What follows the theme is left alone.
+        c.bar.top_skin = Skin::Glass;
+        c.darken(true);
+        assert_eq!(c.bar.top_skin, Skin::Glass);
+    }
     #[test]
     fn round_trip() {
         let mut c = Config::default();

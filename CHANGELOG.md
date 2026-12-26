@@ -3,6 +3,24 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Next
+
+### New
+
+- Wi-Fi: the network you are in stands above the others, and "Scan" looks for more.
+- Bluetooth: devices are sorted into connected, paired and available. New ones are found and paired right there. A right click connects or
+  forgets a device, and the gear shows its battery and address.
+- A ring turns while Wi-Fi or Bluetooth is connecting.
+- Quick settings: choose your own small tiles. There are 23 now, among them Task Manager, Terminal, Stay awake and dark apps.
+- Memory and processor: a button that opens Task Manager.
+- Weather: the gear looks for another town.
+- The clock has a panel of its own with the timer, your lists and the calendar. The one with the music has no calendar and no focus any more.
+
+### Fixed
+
+- The tile "Dark" really switches between dark and light, together with the colour of the top bar.
+- The tile "Quiet" also silences the notifications of Windows itself.
+
 ## 0.6.1
 
 Fixes from the original project, by the people who wrote them there.

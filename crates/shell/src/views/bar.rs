@@ -142,7 +142,7 @@ pub fn natural(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
 pub fn present(st: &State, i: Island) -> bool {
     st.arranging
         || match i {
-            Island::Weather => st.weather.is_some(),
+            Island::Weather => st.weather.is_some() || st.cfg.weather.town.is_some(),
             Island::Tray => !super::quick::tray(st).is_empty(),
             _ => true,
         }
@@ -221,6 +221,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
+            Pill::Timer | Pill::Next(_) if st.cfg.bar.edge_of(Island::Clock).is_some() => (tr("Time and calendar").to_string(), Act::Toggle(What::Day)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
         Island::Memory => w("Memory"),
@@ -232,7 +233,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::Weather => Some((tr("Weather").into(), Act::Toggle(What::Weather))),
-        Island::Clock => Some((tr("Home").into(), Act::Toggle(What::Home))),
+        Island::Clock => Some((tr("Time and calendar").into(), Act::Toggle(What::Day))),
         Island::Quick => Some((tr("Quick settings").into(), Act::Toggle(What::Quick(Quick::Main)))),
         Island::Tray | Island::Apps => None,
     }

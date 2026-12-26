@@ -86,10 +86,11 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     Some(vec![match name {
         "bar" => return Some(vec![]),
         "home" => What::Home,
+        "day" => What::Day,
         "month" => {
             st.month = true;
             st.tab = Tab::Todo;
-            What::Home
+            What::Day
         }
         "notes" => {
             st.tab = Tab::Notes;
@@ -183,6 +184,26 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "quick" => What::Quick(Quick::Main),
         "wifi" => What::Quick(Quick::Wifi),
         "network" => What::Quick(Quick::Network),
+        "tiles" => What::Quick(Quick::Tiles),
+        "device" => {
+            st.device_at = "Headphones".into();
+            What::Quick(Quick::Device)
+        }
+        "pairing" => {
+            st.net.pin = Some(("482 913".into(), true));
+            st.net.pairing = Some(("near".into(), true));
+            What::Quick(Quick::Bluetooth)
+        }
+        "towns" => {
+            st.choosing_town = true;
+            st.towns = [("Kraków", "Małopolskie, Polska"), ("Krakow", "Wisconsin, United States")].map(|(n, r)| Town { name: n.into(), region: r.into(), lat: 50.0, lon: 20.0 }).into();
+            What::Weather
+        }
+        "no-weather" => {
+            st.weather = None;
+            What::Weather
+        }
+        "menu-tile" => What::Menu(Menu::Tile(smooth_core::config::Tile::Dark)),
         "menu-wifi" => What::Menu(Menu::Wifi("Lighthouse".into())),
         "bluetooth" => What::Quick(Quick::Bluetooth),
         "sound" => What::Quick(Quick::Sound),
@@ -383,6 +404,8 @@ fn worn(st: &State, w: &What) -> (Palette, bool) {
         What::Island(i) => *i,
         What::Quick(_) => Island::Quick,
         What::Home => Island::Pill,
+        What::Day => Island::Clock,
+        What::Weather => Island::Weather,
         _ => return (st.pal, true),
     };
     let e = st.cfg.bar.edge_of(i).unwrap_or(Edge::Top);
@@ -597,7 +620,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         sessions: vec![ses(r"C:\Windows\explorer.exe", 0.8, false), ses(r"C:\Windows\notepad.exe", 0.4, true), ses("", 0.5, false)],
     };
     let wifi = |s: &str, signal, secure, known, connected| os::net::Wifi { ssid: s.into(), signal, secure, known, connected, profile: String::new(), auth: 7 };
-    let bt = |n: &str, connected, battery| os::net::Bluetooth { id: n.into(), name: n.into(), connected, battery, audio: true };
+    let bt = |n: &str, connected, battery| os::net::Bluetooth { id: n.into(), name: n.into(), connected, battery, audio: true, address: "AC:12:2F:40:9B:07".into() };
     st.net = os::net::Net {
         online: true,
         name: "Lighthouse".into(),
@@ -611,6 +634,9 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         devices: vec![bt("Headphones", true, Some(80)), bt("Loudspeaker", false, None), os::net::Bluetooth { audio: false, ..bt("Keyboard", false, None) }],
         pairing: None,
         missed: Some("Loudspeaker".into()),
+        near: vec![os::pair::Near { id: "near".into(), name: "Travel Keys".into() }, os::pair::Near { id: "watch".into(), name: "Watch 5".into() }],
+        seeking: true,
+        pin: None,
         joining: None,
         info: Some(Box::new(os::net::Info {
             ssid: "Lighthouse".into(),

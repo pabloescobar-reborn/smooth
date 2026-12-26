@@ -162,6 +162,22 @@ pub fn system_look() -> SystemLook {
     }
 }
 
+/// Make Windows and its apps dark or light, as its own settings do.
+pub fn set_dark(dark: bool) {
+    const P: &str = r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
+    for name in ["AppsUseLightTheme", "SystemUsesLightTheme"] {
+        let _ = reg_set_u32(HKEY_CURRENT_USER, P, name, !dark as u32);
+    }
+    unsafe {
+        let _ = SendMessageTimeoutW(HWND_BROADCAST, WM_SETTINGCHANGE, WPARAM(0), LPARAM(w!("ImmersiveColorSet").0 as isize), SMTO_ABORTIFHUNG, 200, None);
+    }
+}
+/// Keep the screen on, or no longer. Lasts as long as the thread that asks.
+pub fn keep_awake(on: bool) {
+    use windows::Win32::System::Power::*;
+    unsafe { SetThreadExecutionState(if on { ES_CONTINUOUS | ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED } else { ES_CONTINUOUS }) };
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Monitor {
     pub id: isize,

@@ -30,10 +30,6 @@ impl App {
         if at.slot == Slot::Menu {
             self.close_menu();
         }
-        self.opener = match at.slot {
-            Slot::Bar(i) if matches!(a, Act::Open(_) | Act::Toggle(_)) => Some(i),
-            _ => None,
-        };
         match a {
             Act::None | Act::Slide(_) => {}
             Act::Open(What::Menu(m)) => {
@@ -324,6 +320,75 @@ impl App {
                 let _ = self.to.net.send(net::Cmd::Device(id, on));
                 self.dirty |= topic::NET;
             }
+            Act::DevicePage(id) => {
+                self.st.device_at = id;
+                self.open(What::Quick(Quick::Device), Some(at.monitor), None);
+            }
+            Act::Pair(id) => {
+                (self.st.net.pairing, self.st.net.missed, self.st.net.seeking) = (Some((id.clone(), true)), None, false);
+                let _ = self.to.net.send(net::Cmd::Pair(id));
+                self.dirty |= topic::NET;
+                // What it asks is shown there.
+                if self.panel() == Some(&What::Quick(Quick::Device)) {
+                    self.open(What::Quick(Quick::Bluetooth), Some(at.monitor), None);
+                }
+            }
+            Act::PairAnswer(yes) => {
+                self.st.net.pin = None;
+                let _ = self.to.net.send(net::Cmd::Answer(yes));
+                self.dirty |= topic::NET;
+            }
+            Act::ForgetDevice(id) => {
+                self.st.net.devices.retain(|d| d.id != id);
+                let _ = self.to.net.send(net::Cmd::ForgetDevice(id));
+                self.dirty |= topic::NET;
+                if self.panel() == Some(&What::Quick(Quick::Device)) {
+                    self.open(What::Quick(Quick::Bluetooth), Some(at.monitor), None);
+                }
+            }
+            Act::Scan => {
+                if self.panel() == Some(&What::Quick(Quick::Bluetooth)) {
+                    self.st.net.seeking = true;
+                    let _ = self.to.net.send(net::Cmd::Seek(true));
+                } else {
+                    self.st.scanning = true;
+                    let _ = self.to.net.send(net::Cmd::Scan);
+                    // Windows takes some seconds to look around.
+                    self.later(Tick::Rescan, 4000);
+                }
+                self.dirty |= topic::NET;
+            }
+            Act::Dark(on) => self.set(|c| c.darken(on)),
+            Act::WindowsDark(on) => {
+                self.st.look.dark = on;
+                self.dirty |= topic::VIEW;
+                util::thread("dark", move || util::set_dark(on));
+            }
+            Act::Awake(on) => {
+                self.st.awake = on;
+                util::keep_awake(on);
+                self.dirty |= topic::VIEW;
+            }
+            Act::TileOn(t, on) => self.set(|c| {
+                c.quick.tiles.retain(|x| *x != t);
+                if on {
+                    c.quick.tiles.push(t);
+                }
+            }),
+            Act::TileMove(t, by) => self.set(|c| {
+                let v = &mut c.quick.tiles;
+                if let Some(i) = v.iter().position(|x| *x == t) {
+                    let to = i.saturating_add_signed(by).min(v.len() - 1);
+                    v.remove(i);
+                    v.insert(to, t);
+                }
+            }),
+            Act::ChooseTown(on) => {
+                self.st.choosing_town = on;
+                self.new_town();
+                self.set_field(on.then_some(Field::Town));
+                self.dirty |= topic::VIEW;
+            }
             Act::Output(id) => {
                 self.st.sound.device.clone_from(&id);
                 let _ = self.to.audio.send(audio::Cmd::Device(id));
@@ -401,8 +466,10 @@ impl App {
                 }
             }
             Act::Town(t) => {
-                self.st.drafts.insert(Field::Town, TextBox::default());
+                self.new_town();
+                self.st.choosing_town = false;
                 self.set_field(None);
+                self.dirty |= topic::VIEW;
                 self.set(|c| c.weather.town = Some(t));
             }
             Act::Set(f) => self.set(|c| f(c)),
@@ -606,8 +673,10 @@ impl App {
             },
             Field::Town => {
                 if let Some(t) = self.st.towns.first().cloned() {
-                    clear(self);
+                    self.new_town();
+                    self.st.choosing_town = false;
                     self.set_field(None);
+                    self.dirty |= topic::VIEW;
                     self.set(|c| c.weather.town = Some(t));
                 }
             }

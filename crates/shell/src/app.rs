@@ -218,8 +218,6 @@ pub struct App {
     /// A program in the background was clicked and may have a menu open; whose keyboard it was before.
     /// Which program that was comes second.
     pub guest: Option<(isize, u32)>,
-    /// The island that was clicked to open something.
-    pub opener: Option<Island>,
     /// Apps being started, how many windows each had before, and how many hops are left.
     starting: Vec<(String, usize, u32)>,
     pub switch_all: Vec<isize>,
@@ -323,7 +321,6 @@ impl App {
             tray_click: None,
             lent: None,
             guest: None,
-            opener: None,
             starting: vec![],
             switch_all: vec![],
             pasting: None,
@@ -677,11 +674,19 @@ impl App {
             Tick::Towns => {
                 let q = self.st.draft(Field::Town).trim().to_string();
                 if q.chars().count() >= 2 {
+                    self.st.asking_towns = true;
+                    self.dirty |= topic::VIEW;
                     jobs::towns(&self.link, &q);
+                } else if !self.st.towns.is_empty() {
+                    self.st.towns.clear();
+                    self.dirty |= topic::VIEW;
                 }
             }
             Tick::Rescan => {
-                if matches!(self.panel(), Some(What::Quick(Quick::Wifi | Quick::Bluetooth))) {
+                if std::mem::take(&mut self.st.scanning) {
+                    self.dirty |= topic::NET;
+                }
+                if matches!(self.panel(), Some(What::Quick(Quick::Wifi | Quick::Bluetooth | Quick::Device))) {
                     let _ = self.to.net.send(net::Cmd::Scan);
                     self.after(Tick::Rescan, 10_000);
                 }
@@ -1017,6 +1022,12 @@ impl App {
                 if st.net != n {
                     st.net = n;
                     self.dirty |= topic::NET;
+                    // The device being looked at was forgotten, or went away.
+                    let (n, id) = (&st.net, &st.device_at);
+                    let there = n.devices.iter().any(|d| d.id == *id) || n.near.iter().any(|d| d.id == *id);
+                    if let (false, Some((What::Quick(Quick::Device), m))) = (there, self.shown.panel.as_ref().map(|p| (&p.what, p.monitor))) {
+                        self.open(What::Quick(Quick::Bluetooth), Some(m), None);
+                    }
                 }
             }
             Msg::Screens(v) => {
@@ -1161,7 +1172,7 @@ impl App {
                 None => self.later(Tick::Weather, 60_000),
             },
             Msg::Towns(v) => {
-                st.towns = v;
+                (st.towns, st.asking_towns) = (v, false);
                 self.dirty |= topic::VIEW;
             }
             Msg::Events(v) => {
@@ -1740,6 +1751,7 @@ impl App {
         let island = match &what {
             What::Widget(i) => *i,
             What::Weather => Island::Weather,
+            What::Day => Island::Clock,
             What::Quick(_) => Island::Quick,
             // Start belongs to its mark, which is with the apps.
             What::Windows(_) | What::Start => Island::Apps,
@@ -1751,9 +1763,8 @@ impl App {
         });
         let fresh = self.panel() != Some(&what);
         let was = std::mem::take(&mut self.soft);
-        // The same panel again stays where it is.
-        let by = self.opener.take().or(self.shown.panel.as_ref().filter(|p| p.what == what).and_then(|p| p.by));
-        self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)), by });
+
+        self.shown.panel = Some(Panel { what: what.clone(), monitor, from: from.unwrap_or(rect(0.0, 0.0, 0.0, 0.0)) });
         self.passing = None;
         self.shown.tip = None;
         self.at_desk = false;
@@ -1781,13 +1792,14 @@ impl App {
     }
     /// Open by pointing: no keyboard, and it leaves with the pointer.
     pub fn open_soft(&mut self, what: What, monitor: isize, from: Rect) {
-        self.shown.panel = Some(Panel { what, monitor, from, by: None });
+        self.shown.panel = Some(Panel { what, monitor, from });
         self.shown.tip = None;
         self.soft = true;
         self.dirty |= topic::VIEW;
     }
     /// Have ready what a panel is going to show.
     fn prepare(&mut self, w: &What) {
+        self.rest_search(matches!(w, What::Quick(Quick::Bluetooth | Quick::Device)));
         let watch = matches!(w, What::Quick(Quick::Sound));
         let _ = self.to.audio.send(audio::Cmd::Watch(watch));
         match w {
@@ -1803,7 +1815,11 @@ impl App {
                 }
             }
             What::Clips => self.open_clips(),
-            What::Home => {
+            What::Weather => {
+                self.st.choosing_town = self.st.cfg.weather.town.is_none();
+                self.new_town();
+            }
+            What::Home | What::Day => {
                 self.st.more = false;
                 self.st.day = self.st.today();
                 self.st.now = util::local_now();
@@ -1817,7 +1833,11 @@ impl App {
                     Quick::Wifi | Quick::Bluetooth => {
                         self.forget_password();
                         self.after(Tick::Rescan, 0);
+                        if *q == Quick::Bluetooth && !self.st.net.seeking && self.st.net.pairing.is_none() {
+                            let _ = self.to.net.send(net::Cmd::Seek(false));
+                        }
                     }
+                    Quick::Device => self.after(Tick::Rescan, 0),
                     Quick::Network => {
                         self.st.net.info = None;
                         self.st.drafts.insert(Field::Dns, TextBox::default());
@@ -1856,6 +1876,7 @@ impl App {
         self.commit_field();
         self.set_field(None);
         self.forget_password();
+        self.rest_search(false);
         if matches!(p.what, What::Welcome(_)) && !self.st.cfg.general.welcomed {
             self.set(|c| c.general.welcomed = true);
         }
@@ -1870,6 +1891,22 @@ impl App {
             wins::activate(self.before);
         }
         self.before = 0;
+    }
+    /// Nobody looks at new devices any more, so stop looking for them. `on`: somebody does.
+    fn rest_search(&mut self, on: bool) {
+        if self.st.net.seeking && !on {
+            self.st.net.seeking = false;
+            let _ = self.to.net.send(net::Cmd::SeekEnd(false));
+        }
+        if !on && self.st.net.pin.take().is_some() {
+            let _ = self.to.net.send(net::Cmd::Answer(false));
+        }
+    }
+    /// Begin to look for a town.
+    pub fn new_town(&mut self) {
+        self.st.drafts.insert(Field::Town, TextBox::default());
+        self.st.towns.clear();
+        self.st.asking_towns = false;
     }
     pub fn forget_password(&mut self) {
         self.st.wifi_ask = None;
@@ -1890,7 +1927,7 @@ impl App {
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.focus = None;
-        self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0), by: None });
+        self.shown.menu = Some(Panel { what, monitor, from: rect(x, y, 0.0, 0.0) });
         self.dirty |= topic::VIEW;
         if !self.run.hands_off {
             if let Some(h) = self.screen(monitor).map(|s| s.input) {
@@ -2174,6 +2211,10 @@ impl App {
         }
         if !now.alerts.shots || !now.feeds.clipboard {
             self.drop_shot();
+        }
+        if was.alerts.do_not_disturb != now.alerts.do_not_disturb && !self.run.hands_off {
+            let on = now.alerts.do_not_disturb;
+            util::thread("quiet", move || drop(smooth_platform::quiet::set(on)));
         }
         if was.weather.town != now.weather.town {
             self.st.weather = None;

@@ -75,6 +75,13 @@ pub mod g {
     pub const HOME: char = '\u{E80F}';
     pub const HIDE: char = '\u{ED1A}';
     pub const EYE: char = '\u{E7B3}';
+    pub const REFRESH: char = '\u{E72C}';
+    pub const HALF: char = '\u{E793}';
+    pub const CUP: char = '\u{EC32}';
+    pub const TASKS: char = '\u{E9D9}';
+    pub const TERMINAL: char = '\u{E756}';
+    pub const HOTSPOT: char = '\u{E88A}';
+    pub const VPN: char = '\u{E705}';
     pub const WINDOW: char = '\u{E8A7}';
     pub const FOCUS: char = '\u{F272}';
     pub const TODO: char = '\u{E9D5}';
@@ -177,6 +184,8 @@ pub struct Out {
     pub ring: Option<(Rect, f32)>,
     pub sprites: Vec<Sprite>,
     pub wave: Option<(Rect, Color)>,
+    /// Rings that turn while something is under way.
+    pub spins: Vec<(Rect, Color)>,
     pub thumbs: Vec<(isize, Rect)>,
     /// Text too long for its place: it scrolls by.
     pub marquee: Option<(Rect, String, TextStyle)>,
@@ -200,7 +209,7 @@ impl Out {
         if let Some((r, q)) = &mut self.ring {
             (*r, *q) = (r.scale(z), *q * z);
         }
-        if let Some((r, _)) = &mut self.wave {
+        for (r, _) in self.wave.iter_mut().chain(&mut self.spins) {
             *r = r.scale(z);
         }
         if let Some((r, _, s)) = &mut self.marquee {
@@ -298,6 +307,10 @@ impl<'a, 'p> Ui<'a, 'p> {
             pic: None,
         });
         self.out.spots.last_mut().unwrap()
+    }
+    /// Something is under way here.
+    pub fn busy(&mut self, r: Rect) {
+        self.out.spins.push((r, self.c.accent));
     }
     pub fn icon_button(&mut self, r: Rect, glyph: char, label: &str, act: Act) -> &mut Spot {
         self.p.icon(glyph, r, 15.0, self.c.dim);

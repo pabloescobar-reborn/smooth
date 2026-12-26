@@ -1,4 +1,5 @@
 //! Connection, Wi-Fi networks, Bluetooth.
+use crate::pair::{self, Near};
 use crate::Post;
 use std::sync::mpsc::{channel, Sender};
 use std::time::Duration;
@@ -66,6 +67,7 @@ pub struct Bluetooth {
     pub battery: Option<u8>,
     /// Makes sound, so it can be asked to connect.
     pub audio: bool,
+    pub address: String,
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Net {
@@ -91,6 +93,11 @@ pub struct Net {
     pub pairing: Option<(String, bool)>,
     /// The device that did not answer last time.
     pub missed: Option<String>,
+    /// Devices that could be paired, and whether more are being looked for.
+    pub near: Vec<Near>,
+    pub seeking: bool,
+    /// The number to compare with the one on the device, or, if not asked about, to type there.
+    pub pin: Option<(String, bool)>,
 }
 #[derive(Clone, Debug)]
 pub enum Cmd {
@@ -114,6 +121,17 @@ pub enum Cmd {
     Device(String, bool),
     /// See whether that has worked; so many looks are left.
     CheckDevice(String, bool, u8),
+    /// Look for new devices. Unless somebody asked for it, not while one is connected: music could stumble.
+    Seek(bool),
+    /// The search is over: it saw everything there is, or nobody looks any more.
+    SeekEnd(bool),
+    Found(Near),
+    Pair(String),
+    Pin(String, String, bool),
+    /// Whether the numbers are the same.
+    Answer(bool),
+    Paired(String, bool),
+    ForgetDevice(String),
 }
 
 fn radio(kind: RadioKind) -> Option<Radio> {
@@ -363,18 +381,18 @@ fn profile(ssid: &str, password: &str, wpa3: bool) -> String {
 fn paired() -> Vec<Bluetooth> {
     const CONNECTED: &HSTRING = h!("System.Devices.Aep.IsConnected");
     const CONTAINER: &HSTRING = h!("System.Devices.Aep.ContainerId");
+    const ADDRESS: &HSTRING = h!("System.Devices.Aep.DeviceAddress");
     const BATTERY: &HSTRING = h!("{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2");
     let ask = |selector: Result<HSTRING>| -> Result<Vec<Bluetooth>> {
-        let props: windows_collections::IIterable<HSTRING> = vec![CONNECTED.clone(), CONTAINER.clone()].into();
+        let props: windows_collections::IIterable<HSTRING> = vec![CONNECTED.clone(), CONTAINER.clone(), ADDRESS.clone()].into();
         let all = DeviceInformation::FindAllAsyncAqsFilterAndAdditionalProperties(&selector?, &props)?.join()?;
         Ok(all
             .into_iter()
             .filter_map(|d| {
                 let p = d.Properties().ok()?;
                 let on = p.Lookup(CONNECTED).ok().and_then(|v| v.cast::<windows::Foundation::IReference<bool>>().ok()?.Value().ok()).unwrap_or(false);
-                let id =
-                    p.Lookup(CONTAINER).ok().and_then(|v| v.cast::<windows::Foundation::IReference<GUID>>().ok()?.Value().ok()).map_or(String::new(), |g| crate::headset::plain(&format!("{g:?}")));
-                Some(Bluetooth { id, name: d.Name().ok()?.to_string(), connected: on, battery: None, audio: false })
+                let address = p.Lookup(ADDRESS).ok().and_then(|v| v.cast::<windows::Foundation::IReference<HSTRING>>().ok()?.Value().ok()).unwrap_or_default().to_string().to_uppercase();
+                Some(Bluetooth { id: pair::container(&d), name: d.Name().ok()?.to_string(), connected: on, battery: None, audio: false, address })
             })
             .collect())
     };
@@ -437,9 +455,15 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
         let mut last = None;
         // The network somebody is looking at, and whether its password is to be seen.
         let mut look: Option<(String, bool)> = None;
+        // The search for new devices, everything it has found, and what one of them asks.
+        let (mut search, mut near, question): (Option<pair::Search>, Vec<Near>, _) = (None, vec![], pair::Question::default());
+        // What this search has seen. Devices come and go while it runs; the list only changes at its end.
+        let mut seen: Vec<String> = vec![];
         let mut cmd = Cmd::Refresh;
         loop {
             let scan = matches!(cmd, Cmd::Scan | Cmd::Forget(_));
+            // They come by the dozen, and change nothing else.
+            let small = matches!(cmd, Cmd::Found(_) | Cmd::Pin(..) | Cmd::Answer(_) | Cmd::SeekEnd(_));
             match cmd {
                 Cmd::WifiPower(on) => power(RadioKind::WiFi, on),
                 Cmd::BluetoothPower(on) => power(RadioKind::Bluetooth, on),
@@ -519,7 +543,71 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                         (net.pairing, net.missed) = (None, Some(id));
                     }
                 }
+                Cmd::Seek(asked) => {
+                    last = None;
+                    if asked || !paired().iter().any(|d| d.connected) {
+                        seen.clear();
+                        search = pair::Search::start(&own).ok();
+                    }
+                }
+                // One that was let go before its end has nothing to say.
+                Cmd::SeekEnd(all) => {
+                    if search.take().is_some() && all {
+                        near.retain(|n| seen.contains(&n.id));
+                    }
+                }
+                Cmd::Found(n) => {
+                    seen.push(n.id.clone());
+                    pair::add(&mut near, n);
+                }
+                Cmd::Pair(id) => {
+                    last = None;
+                    // Looking around gets in the way of it.
+                    search = None;
+                    (net.missed, net.pin, net.pairing) = (None, None, Some((id.clone(), true)));
+                    pair::pair(&own, id, &question);
+                }
+                Cmd::Pin(id, pin, ask) if net.pairing.as_ref().is_some_and(|p| p.0 == id) => net.pin = Some((pin, ask)),
+                Cmd::Answer(yes) => {
+                    net.pin = None;
+                    question.answer(yes);
+                }
+                Cmd::Paired(id, ok) => {
+                    last = None;
+                    if net.pairing.as_ref().is_some_and(|p| p.0 == id) {
+                        (net.pairing, net.pin) = (None, None);
+                    }
+                    if ok {
+                        near.retain(|n| n.id != id);
+                        // It connects by itself, a little later.
+                        for ms in [300, 2500, 6000] {
+                            later(&own, ms, Cmd::Scan);
+                        }
+                    } else {
+                        net.missed = Some(id);
+                    }
+                }
+                Cmd::ForgetDevice(id) => {
+                    let tx = own.clone();
+                    crate::util::thread("forget", move || {
+                        pair::forget(&id);
+                        let _ = tx.send(Cmd::Scan);
+                    });
+                }
                 _ => {}
+            }
+            net.seeking = search.is_some();
+            if small {
+                net.near = pair::worth(&near, &net.devices);
+                if last.as_ref() != Some(&net) {
+                    last = Some(net.clone());
+                    post(net.clone());
+                }
+                cmd = match rx.recv() {
+                    Ok(c) => c,
+                    Err(_) => break,
+                };
+                continue;
             }
             status(&mut net);
             let on = |k| radio(k).map(|r| r.State().is_ok_and(|s| s == RadioState::On));
@@ -534,6 +622,11 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                 }
                 net.devices = if net.bluetooth == Some(true) { paired() } else { vec![] };
             }
+            if net.bluetooth != Some(true) {
+                (search, net.seeking) = (None, false);
+                near.clear();
+            }
+            net.near = pair::worth(&near, &net.devices);
             net.info = look.as_ref().and_then(|(s, clear)| Some(Box::new(Wlan::open()?.info(s, *clear))));
             if last.as_ref() != Some(&net) {
                 last = Some(net.clone());

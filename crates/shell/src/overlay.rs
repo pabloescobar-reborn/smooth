@@ -31,16 +31,11 @@ pub struct Panel {
     pub monitor: isize,
     /// What it belongs to: an island, a button, the point of a click.
     pub from: Rect,
-    /// The island it was opened with, where more than one leads to it.
-    pub by: Option<Island>,
 }
 impl Panel {
     /// Which island it grows out of, if it does.
     pub fn root(&self) -> Option<Island> {
-        match self.what {
-            What::Home if self.by == Some(Island::Clock) => self.by,
-            _ => grows_from(&self.what),
-        }
+        grows_from(&self.what)
     }
     /// The bar it belongs to.
     pub fn edge(&self, st: &State, ctx: Ctx) -> Edge {
@@ -64,6 +59,7 @@ pub struct Cargo {
 fn grows_from(w: &What) -> Option<Island> {
     match w {
         What::Home | What::Code | What::Clips | What::Shot | What::Update => Some(Island::Pill),
+        What::Day => Some(Island::Clock),
         What::Quick(_) => Some(Island::Quick),
         _ => None,
     }

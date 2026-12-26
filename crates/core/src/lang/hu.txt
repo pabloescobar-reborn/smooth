@@ -247,6 +247,7 @@ Processor = Processzor
 Disks = Lemezek
 Screen time = Képernyőidő
 Wallpaper = Háttérkép
+Show desktop = Asztal megjelenítése
 Basics = Alapok
 Language = Nyelv
 Automatic = Automatikus

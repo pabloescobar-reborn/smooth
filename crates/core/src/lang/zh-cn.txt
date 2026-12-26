@@ -249,6 +249,7 @@ Processor = 处理器
 Disks = 磁盘
 Screen time = 屏幕使用时间
 Wallpaper = 壁纸
+Show desktop = 显示桌面
 Basics = 基本设置
 Language = 语言
 Automatic = 自动

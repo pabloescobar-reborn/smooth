@@ -249,6 +249,7 @@ Processor = 處理器
 Disks = 磁碟
 Screen time = 螢幕使用時間
 Wallpaper = 桌布
+Show desktop = 顯示桌面
 Basics = 基本
 Language = 語言
 Automatic = 自動

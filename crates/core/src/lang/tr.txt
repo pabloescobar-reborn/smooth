@@ -249,6 +249,7 @@ Processor = İşlemci
 Disks = Diskler
 Screen time = Ekran süresi
 Wallpaper = Duvar kâğıdı
+Show desktop = Masaüstünü göster
 Basics = Temel ayarlar
 Language = Dil
 Automatic = Otomatik

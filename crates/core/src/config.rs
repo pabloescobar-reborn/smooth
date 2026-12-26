@@ -189,6 +189,7 @@ pub enum Island {
     ScreenTime,
     Wallpaper,
     Batteries,
+    ShowDesktop,
 }
 
 impl Island {
@@ -209,6 +210,7 @@ impl Island {
         Island::Github,
         Island::ScreenTime,
         Island::Batteries,
+        Island::ShowDesktop,
         Island::Wallpaper,
     ];
     /// Nothing else leads to what these do; the rest can be switched off.

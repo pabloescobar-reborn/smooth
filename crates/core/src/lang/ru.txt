@@ -246,6 +246,7 @@ Processor = Процессор
 Disks = Диски
 Screen time = Экранное время
 Wallpaper = Обои
+Show desktop = Показать рабочий стол
 Basics = Основное
 Language = Язык
 Automatic = Авто

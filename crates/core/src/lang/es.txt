@@ -249,6 +249,7 @@ Processor = Procesador
 Disks = Discos
 Screen time = Tiempo de pantalla
 Wallpaper = Fondo de pantalla
+Show desktop = Mostrar escritorio
 Basics = Aspectos básicos
 Language = Idioma
 Automatic = Automático

@@ -568,7 +568,7 @@ fn paint(gfx: &Rc<Gfx>, st: &State, list: &[What], scale: f32, room: f32) -> Res
 fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     let mut cfg = Config::default();
     cfg.general.name = "Ada".into();
-    cfg.bar.right = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Ai, Island::Quick];
+    cfg.bar.right = vec![Island::Wallpaper, Island::Github, Island::Cpu, Island::Memory, Island::Ai, Island::Quick, Island::ShowDesktop];
     cfg.weather.town = Some(Town { name: "Kraków".into(), region: "Małopolskie, Polska".into(), lat: 50.0, lon: 20.0 });
     cfg.feeds.github = "ada".into();
     cfg.bar.hidden_apps = vec!["Hidden".into()];

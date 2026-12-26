@@ -25,6 +25,10 @@ pub struct At {
 }
 
 impl App {
+    pub fn show_desktop(&mut self) {
+        self.close(false);
+        util::show_desktop();
+    }
     pub fn act(&mut self, a: Act, at: At) {
         // A menu is gone once something was chosen from it.
         if at.slot == Slot::Menu {
@@ -555,10 +559,7 @@ impl App {
                 crate::pick::colour(&self.link);
             }
             Act::Quit => self.quit(),
-            Act::Desktop => {
-                self.close(false);
-                util::show_desktop();
-            }
+            Act::Desktop => self.show_desktop(),
             Act::RestartExplorer => util::thread("explorer", || {
                 let mut pids: Vec<u32> = taskbar::explorer_bars().into_iter().map(wins::pid).collect();
                 pids.dedup();

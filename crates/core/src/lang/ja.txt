@@ -249,6 +249,7 @@ Processor = CPU
 Disks = ディスク
 Screen time = 使用時間
 Wallpaper = 壁紙
+Show desktop = デスクトップを表示
 Basics = 基本
 Language = 言語
 Automatic = 自動

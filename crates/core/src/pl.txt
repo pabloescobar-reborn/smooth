@@ -607,3 +607,4 @@ Choose a town = Wybierz miejscowość
 Getting the weather for {} = Pobieram pogodę dla: {}
 No town of that name = Nie ma takiej miejscowości
 Where are you? = Gdzie jesteś?
+Apply = Zastosuj

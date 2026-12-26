@@ -914,6 +914,10 @@ impl App {
             Field::Search => {
                 (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
                 self.later(Tick::Files, 120);
+                let q = self.st.draft(f).trim();
+                if matches!(smooth_core::search::level(q), Some((smooth_core::search::Level::Brightness, None))) {
+                    let _ = self.to.light.send(smooth_platform::power::Cmd::Refresh);
+                }
                 self.dirty |= topic::SEARCH;
             }
             Field::Town => {

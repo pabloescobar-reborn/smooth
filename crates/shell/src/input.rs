@@ -14,7 +14,7 @@ use smooth_core::edit::{Move, TextBox};
 use smooth_core::i18n::tr;
 use smooth_core::layout::{drop_index, move_item};
 use smooth_core::{rect, Rect};
-use smooth_platform::{audio, clipboard, keys, util, wins};
+use smooth_platform::{audio, clipboard, keys, taskbar, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -1275,25 +1275,26 @@ impl App {
     }
     /// What Windows does with Win and a letter. Only asked for when Windows did not get to see the keys.
     fn native(&mut self, k: VIRTUAL_KEY, shift: bool) {
-        // Parts of Explorer that have a number instead of a name.
-        const RUN: &str = "shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}";
-        const WINDOWS: &str = "shell:::{3080f90e-d7ad-11d9-bd95-0000947b0257}";
-        let (program, part) = match k {
+        let program = match k {
             VK_L => return util::session::lock(),
             VK_UP | VK_DOWN => return wins::resize(wins::foreground(), k == VK_UP),
-            VK_S if shift => ("ms-screenclip:", ""),
-            VK_G => ("ms-gamebar:", ""),
-            VK_I => ("ms-settings:", ""),
-            VK_P => ("DisplaySwitch.exe", ""),
-            VK_E => ("explorer.exe", ""),
-            VK_R => ("explorer.exe", RUN),
+            VK_S if shift => "ms-screenclip:",
+            VK_G => "ms-gamebar:",
+            VK_I => "ms-settings:",
+            VK_P => "DisplaySwitch.exe",
+            VK_E => "explorer.exe",
+            VK_R => {
+                self.close(false);
+                return util::thread("run", || {
+                    taskbar::run_dialog();
+                });
+            }
             VK_D | VK_M => return self.show_desktop(),
-            VK_TAB => ("explorer.exe", WINDOWS),
             _ => return,
         };
         self.close(false);
         util::thread("open", move || {
-            util::run(program, part, false);
+            util::run(program, "", false);
         });
     }
     fn choose(&mut self, by: isize) {

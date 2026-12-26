@@ -173,11 +173,11 @@ impl Motion {
     }
     /// The pill growing into a panel, an island opening.
     pub fn panel(&self) -> Option<Spring> {
-        self.spring(15.0, 0.78)
+        self.spring(19.0, 0.84)
     }
     /// Shrinking back never overshoots: a bounce on the way out reads as a glitch.
     pub fn retreat(&self) -> Option<Spring> {
-        self.spring(19.0, 1.0)
+        self.spring(25.0, 1.0)
     }
     /// The frame around what is chosen: there at once, without a swing, so fast keys are never ahead of it.
     pub fn ring(&self) -> Option<Spring> {
@@ -185,7 +185,11 @@ impl Motion {
     }
     /// Dragged things finding their place, icon magnification.
     pub fn follow(&self) -> Option<Spring> {
-        self.spring(22.0, 0.82)
+        self.spring(27.0, 0.86)
+    }
+    /// One page making way for the one beside it. Never swings, or the text would seem to tremble.
+    pub fn slide(&self) -> Option<Spring> {
+        self.spring(26.0, 1.0)
     }
     /// A list following the wheel. A notch glides, so that several of them become one movement;
     /// the small steps of a touchpad are smooth already and must not lag behind the fingers.
@@ -201,18 +205,18 @@ impl Motion {
         ((!self.reduced).then(|| Spring::new(omega, 1.0)), kick)
     }
     pub fn content_in(&self) -> Duration {
-        self.time(150.0)
+        self.time(130.0)
     }
     pub fn content_out(&self) -> Duration {
-        self.time(80.0)
+        self.time(60.0)
     }
     pub fn popover(&self) -> Duration {
-        self.time(140.0)
+        self.time(120.0)
     }
     /// Coming over the edge of the screen. `near` is 1 at the pointer and falls to 0 far from it:
     /// what is close swings the most, so the bar looks fullest where the pointer is.
     pub fn emerge(&self, near: f32) -> Option<Spring> {
-        self.spring(23.0 + 4.0 * near, 0.78 - 0.24 * near)
+        self.spring(26.0 + 5.0 * near, 0.80 - 0.22 * near)
     }
     /// Going back over it, slowly enough to be followed.
     pub fn sink(&self) -> Option<Spring> {
@@ -244,7 +248,7 @@ impl Motion {
     }
     /// Light spreading from a click.
     pub fn bloom(&self) -> Duration {
-        self.time(420.0)
+        self.time(360.0)
     }
     /// A picture on its way across the screen; not at all for those who like it calm.
     pub fn flight(&self) -> Duration {
@@ -256,7 +260,7 @@ impl Motion {
     }
     /// Hover and press feedback drawn by the app itself.
     pub fn feedback(&self) -> Option<Spring> {
-        self.spring(32.0, 1.0)
+        self.spring(38.0, 1.0)
     }
 }
 
@@ -358,6 +362,7 @@ mod tests {
     fn calm_never_overshoots() {
         let m = Motion { style: Style::Calm, ..Default::default() };
         assert_eq!(m.panel().unwrap().overshoot(), 0.0);
+        assert_eq!(m.slide().unwrap().overshoot(), 0.0);
         assert_eq!(m.emerge(1.0).unwrap().overshoot(), 0.0);
         assert!(m.hop().is_zero());
     }

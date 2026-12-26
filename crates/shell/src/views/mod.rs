@@ -117,6 +117,25 @@ pub fn topics(w: &What) -> u32 {
 pub struct Key {
     shell: String,
     content: String,
+    /// Where it is among its neighbours, if it has any.
+    place: Option<Spot>,
+}
+struct Spot {
+    row: &'static str,
+    /// Its neighbours are above and below it, not beside it.
+    down: bool,
+    n: usize,
+}
+
+/// From which side the new one comes, as a direction: (1, 0) from the right, (0, 1) from below. `None` when the
+/// two are not neighbours.
+pub fn side(old: &Key, new: &Key) -> Option<(f32, f32)> {
+    let (a, b) = (old.place.as_ref()?, new.place.as_ref()?);
+    if a.row != b.row || a.n == b.n {
+        return None;
+    }
+    let way = if b.n > a.n { 1.0 } else { -1.0 };
+    Some(if b.down { (0.0, way) } else { (way, 0.0) })
 }
 
 /// How much of a surface a change replaces.
@@ -165,7 +184,18 @@ pub fn key(st: &State, w: &What) -> Key {
         What::Settings(p) => ("settings".into(), format!("{p:?}")),
         w => (format!("{w:?}"), String::new()),
     };
-    Key { shell, content }
+    let spot = |row, down, n| Some(Spot { row, down, n });
+    let place = match w {
+        What::Settings(p) => spot("settings", true, Page::ALL.iter().position(|x| x == p).unwrap_or(0)),
+        What::Clips => spot("clips", false, smooth_core::stash::Sort::ALL.iter().position(|x| *x == st.sort).unwrap_or(0)),
+        What::Welcome(n) => spot("welcome", false, *n as usize),
+        // How far it is from the first page.
+        What::Quick(Quick::Main) => spot("quick", false, 0),
+        What::Quick(Quick::Network | Quick::Device) => spot("quick", false, 2),
+        What::Quick(_) => spot("quick", false, 1),
+        _ => None,
+    };
+    Key { shell, content, place }
 }
 
 /// Size in units of the interface, before scaling.
@@ -278,5 +308,12 @@ mod tests {
         assert_eq!(change(&key(&st, &What::Quick(Quick::Main)), &key(&st, &What::Quick(Quick::Wifi))), Change::Page);
         assert_eq!(change(&key(&st, &What::Welcome(0)), &key(&st, &What::Welcome(1))), Change::Page);
         assert_eq!(change(&home, &key(&st, &What::Settings(Page::General))), Change::Page);
+        // New pages come from where they are.
+        let from = |a: What, b: What| side(&key(&st, &a), &key(&st, &b));
+        assert_eq!(from(What::Settings(Page::General), What::Settings(Page::Look)), Some((0.0, 1.0)));
+        assert_eq!(from(What::Settings(Page::About), What::Settings(Page::Look)), Some((0.0, -1.0)));
+        assert_eq!(from(What::Quick(Quick::Main), What::Quick(Quick::Wifi)), Some((1.0, 0.0)));
+        assert_eq!(from(What::Quick(Quick::Network), What::Quick(Quick::Wifi)), Some((-1.0, 0.0)));
+        assert_eq!(from(What::Home, What::Quick(Quick::Main)), None);
     }
 }

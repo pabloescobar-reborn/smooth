@@ -157,6 +157,7 @@ pub enum Slide {
 pub enum Session {
     Lock,
     Sleep,
+    Hibernate,
     SignOut,
     Restart,
     ShutDown,
@@ -441,6 +442,8 @@ pub struct State {
     pub sound: os::audio::Sound,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
+    /// Windows has hibernation switched on and offers it in its power menu.
+    pub can_hibernate: bool,
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
     pub night_light: Option<bool>,
@@ -548,6 +551,7 @@ impl State {
             sound: Default::default(),
             net: Default::default(),
             battery: None,
+            can_hibernate: false,
             screens: vec![],
             mode: None,
             night_light: None,

@@ -9,6 +9,7 @@ use windows::Win32::Graphics::Gdi::HMONITOR;
 use windows::Win32::Storage::FileSystem::*;
 use windows::Win32::System::LibraryLoader::*;
 use windows::Win32::System::Power::*;
+use windows::Win32::System::Registry::*;
 use windows::Win32::System::IO::DeviceIoControl;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -30,6 +31,20 @@ pub fn battery() -> Option<Battery> {
         saver: s.SystemStatusFlag == 1,
         minutes: (s.BatteryLifeTime != u32::MAX).then_some(s.BatteryLifeTime / 60),
     })
+}
+
+/// Whether Windows has hibernation switched on and offers it: the firmware supports S4, the
+/// hibernation file is there, and neither HibernateEnabled nor the Hibernate box in Windows'
+/// power settings is off.
+pub fn can_hibernate() -> bool {
+    let mut caps = SYSTEM_POWER_CAPABILITIES::default();
+    if !unsafe { GetPwrCapabilities(&mut caps) } || !caps.SystemS4 || !caps.HiberFilePresent {
+        return false;
+    }
+    const POWER: &str = r"SYSTEM\CurrentControlSet\Control\Power";
+    const FLYOUT: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Explorer\FlyoutMenuSettings";
+    // A value that is not there keeps Windows' default: hibernation on and offered in the menu.
+    crate::util::reg_u32(HKEY_LOCAL_MACHINE, POWER, "HibernateEnabled") != Some(0) && crate::util::reg_u32(HKEY_LOCAL_MACHINE, FLYOUT, "ShowHibernateOption") != Some(0)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

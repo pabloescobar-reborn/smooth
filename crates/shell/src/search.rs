@@ -143,10 +143,11 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known + st.habits.lift(q, &a.id)));
         }
     }
-    let commands: [(&'static str, char, Act); 13] = [
+    let commands: [(&'static str, char, Act); 14] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),
+        ("Hibernate", g::CLOCK, Act::Session(Session::Hibernate)),
         ("Restart", g::RESTART, Act::Session(Session::Restart)),
         ("Shut down", g::POWER, Act::Session(Session::ShutDown)),
         ("Sign out", g::SIGN_OUT, Act::Session(Session::SignOut)),
@@ -160,6 +161,9 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
     ];
     for (name, glyph, act) in commands {
         if name == "Weather" && st.weather.is_none() {
+            continue;
+        }
+        if name == "Hibernate" && !st.can_hibernate {
             continue;
         }
         if let Some(s) = search::score(q, tr(name)).max(search::score(q, name)) {
@@ -216,6 +220,7 @@ mod tests {
         let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false };
         let mut st = State::new(Default::default(), look);
         st.apps = ["Notepad", "Notion", "Steam", "Calculator"].iter().map(|n| smooth_platform::apps::App { id: n.to_lowercase(), name: n.to_string(), ..Default::default() }).collect();
+        st.can_hibernate = true;
         st
     }
     #[test]
@@ -246,6 +251,7 @@ mod tests {
         assert_eq!(first("yt lofi beats"), "YouTube: lofi beats");
         assert_eq!(first("rust-lang.org"), "rust-lang.org");
         assert_eq!(first("shut"), "Shut down");
+        assert_eq!(first("hiber"), "Hibernate");
         assert_eq!(first("how tall is the eiffel tower"), "how tall is the eiffel tower");
         assert!(results(&st, "  ").is_empty());
     }
@@ -259,6 +265,15 @@ mod tests {
         assert_eq!((first(&st, "not"), first(&st, "no"), first(&st, "noti")), ("Notepad".into(), "Notepad".into(), "Notion".into()));
         // The web is not remembered.
         assert!(results(&st, "zzzz").iter().all(|h| habit(h).is_none()));
+    }
+    #[test]
+    fn hibernate_is_only_offered_while_windows_has_it() {
+        let mut st = state();
+        let listed = |st: &State| results(st, "hiber").iter().any(|h| h.title == "Hibernate" && matches!(h.act, Act::Session(Session::Hibernate)));
+        assert!(listed(&st));
+        st.can_hibernate = false;
+        assert!(!listed(&st));
+        assert!(!results(&st, "hiber").iter().any(|h| matches!(h.act, Act::Session(Session::Hibernate))));
     }
     #[test]
     fn pinning_from_the_results_can_be_taken_back() {

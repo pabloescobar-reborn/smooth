@@ -1743,6 +1743,16 @@ impl App {
         self.depth(s, e).is_some_and(|d| (d as f32) < (crate::layout::strip(&self.st, e) + 34.0).max(80.0) * s.scale)
     }
 
+    /// Hibernate is in the power menu and in search only while Windows has it switched on.
+    fn hibernate_changed(&mut self, on: bool) {
+        if self.st.can_hibernate == on {
+            return;
+        }
+        self.st.can_hibernate = on;
+        self.refresh_search();
+        self.dirty |= topic::POWER | topic::SEARCH | topic::VIEW;
+    }
+
     fn power(&mut self) {
         let b = power::battery();
         if b != self.st.battery {
@@ -1755,6 +1765,7 @@ impl App {
                 self.later(Tick::Renew, 1500);
             }
         }
+        self.hibernate_changed(power::can_hibernate());
     }
     /// Give the time since the last look to the app that was in front, unless nobody was there.
     fn screen_time(&mut self) {
@@ -2035,6 +2046,9 @@ impl App {
         }
     }
     pub fn open_menu(&mut self, what: What, monitor: isize, x: f32, y: f32) {
+        if what == What::Menu(Menu::Power) {
+            self.hibernate_changed(power::can_hibernate());
+        }
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.focus = None;

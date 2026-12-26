@@ -276,6 +276,8 @@ pub struct General {
     pub date: DateStyle,
     /// On the bar the time comes before the date.
     pub time_first: bool,
+    /// The clock on the bar shows seconds: 14:32:05.
+    pub show_seconds: bool,
     pub week_starts_monday: bool,
     pub welcomed: bool,
     /// Ask GitHub for new versions.
@@ -436,6 +438,7 @@ impl Default for General {
             clock: Clock::Auto,
             date: DateStyle::Weekday,
             time_first: false,
+            show_seconds: false,
             week_starts_monday: true,
             welcomed: false,
             updates: true,

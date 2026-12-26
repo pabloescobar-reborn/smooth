@@ -362,7 +362,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             None => f.text(tr("Weather"), 12.5, 400, c.dim),
         },
         Island::Clock => {
-            let (g, time) = (&st.cfg.general, st.clock(minutes(st.now)));
+            let (g, time) = (&st.cfg.general, st.clock_now());
             let date = smooth_core::i18n::date(day, g.date);
             if g.time_first || date.is_empty() {
                 f.number(&time, 13.5, 600, c.text);

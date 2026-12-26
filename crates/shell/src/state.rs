@@ -636,6 +636,15 @@ impl State {
             Clock::H12 | Clock::Bare => false,
         }
     }
+    /// What the clock on the bar says now, with seconds if they are wanted.
+    pub fn clock_now(&self) -> String {
+        let s = self.clock(smooth_core::date::minutes(self.now));
+        if !self.cfg.general.show_seconds {
+            return s;
+        }
+        let (time, half) = s.split_at(s.find(' ').unwrap_or(s.len()));
+        format!("{time}:{:02}{half}", self.now.rem_euclid(60))
+    }
     pub fn clock(&self, minutes: i64) -> String {
         let s = smooth_core::date::clock(minutes, self.h24());
         if self.cfg.general.clock == smooth_core::config::Clock::Bare {
@@ -845,6 +854,17 @@ mod tests {
         st.badges.insert(11, b.clone());
         assert!(st.badge(&task(&[10, 11])).is_some_and(|x| Rc::ptr_eq(&x, &b)));
         assert!(st.badge(&task(&[10])).is_none() && st.badge(&task(&[])).is_none());
+    }
+    #[test]
+    fn seconds_come_before_the_half_of_the_day() {
+        use smooth_core::config::Clock;
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false });
+        st.now = Date::new(2026, 12, 24).at(14 * 60 + 5) + 7;
+        let mut says = |c, on| {
+            (st.cfg.general.clock, st.cfg.general.show_seconds) = (c, on);
+            st.clock_now()
+        };
+        assert_eq!([says(Clock::H24, false), says(Clock::H24, true), says(Clock::H12, true), says(Clock::Bare, true)], ["14:05", "14:05:07", "2:05:07 PM", "2:05:07"]);
     }
     #[test]
     fn a_holiday_lasts_all_day() {

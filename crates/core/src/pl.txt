@@ -623,3 +623,4 @@ Security engine = Zabezpieczenia
 Video memory = Pamięć wideo
 Top GPU apps = Największe użycie GPU
 Graphics processor = Karta graficzna
+Show seconds = Pokazuj sekundy

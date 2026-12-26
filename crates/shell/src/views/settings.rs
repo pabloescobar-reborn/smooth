@@ -247,6 +247,7 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("What to call you"), "", Field::Name, st.user.split(' ').next().unwrap_or(""));
             l.pick(tr("Size"), "", picks!(cfg.general.size, general.size; tr("Small") => Size::Small, tr("Normal") => Size::Normal, tr("Large") => Size::Large, tr("Larger") => Size::Larger));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, "24 h" => Clock::H24, "12 h" => Clock::H12, tr("12 h without AM/PM") => Clock::Bare));
+            l.toggle(tr("Show seconds"), "", cfg.general.show_seconds, |c| c.general.show_seconds ^= true);
             l.toggle(tr("Week starts on Monday"), "", cfg.general.week_starts_monday, |c| c.general.week_starts_monday ^= true);
             l.section("Windows");
             l.switch(tr("Start with Windows"), "", st.autostart, Act::Autostart(!st.autostart));
@@ -296,6 +297,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Show the tray icons"), tr("The arrow next to them does the same"), cfg.bar.tray_open, |c| c.bar.tray_open ^= true);
             l.section(tr("Date and time"));
             l.pick(tr("Clock"), "", picks!(cfg.general.clock, general.clock; tr("Automatic") => Clock::Auto, "24 h" => Clock::H24, "12 h" => Clock::H12, tr("12 h without AM/PM") => Clock::Bare));
+            l.toggle(tr("Show seconds"), "", cfg.general.show_seconds, |c| c.general.show_seconds ^= true);
             dates(l);
             l.toggle(tr("Time before the date"), "", cfg.general.time_first, |c| c.general.time_first ^= true);
             l.section(tr("Music"));

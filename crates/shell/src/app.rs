@@ -545,6 +545,10 @@ impl App {
         self.after(Tick::Lent, 120);
     }
 
+    /// The clock is on a bar that can be seen, and wants its seconds.
+    fn seconds_wanted(&self) -> bool {
+        self.st.cfg.general.show_seconds && self.visible && !self.game && self.st.cfg.bar.edge_of(Island::Clock).is_some() && self.screens.iter().any(|s| s.shows(Island::Clock))
+    }
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
         let bar = self.visible && !self.game;
@@ -576,6 +580,10 @@ impl App {
         if let Some(left) = running {
             let ms = left.subsec_millis() as u64 + 2;
             self.after(Tick::Second, if ms > 990 || left.is_zero() { 1 } else { ms });
+        } else if self.seconds_wanted() {
+            // As the second turns, not some time within it.
+            let part = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.subsec_millis());
+            self.after(Tick::Second, 1005 - part as u64);
         } else if home && playing {
             self.after(Tick::Second, 1000);
         }
@@ -612,6 +620,10 @@ impl App {
                 self.after(Tick::Minute, (60 - self.st.now.rem_euclid(60)) as u64 * 1000 + 20);
             }
             Tick::Second => {
+                if self.seconds_wanted() {
+                    self.st.now = util::local_now();
+                    self.dirty |= topic::SECOND;
+                }
                 if self.st.timer.as_ref().is_some_and(|t| t.paused.is_none() && t.left().is_zero()) {
                     self.timer_done();
                 }

@@ -19,6 +19,8 @@ use smooth_compose::painter::Shared;
 /// Parts of the state. A view is painted again only when one of its parts changed.
 pub mod topic {
     pub const CLOCK: u32 = 1;
+    /// Only the seconds have moved on.
+    pub const SECOND: u32 = 1 << 30;
     pub const MEDIA: u32 = 1 << 1;
     pub const SOUND: u32 = 1 << 2;
     pub const NET: u32 = 1 << 3;
@@ -77,7 +79,7 @@ pub fn topics(w: &What) -> u32 {
     match w {
         What::Island(I::Pill) => PILL | MEDIA | TIMER | NOTES | ICONS | AGENDA | CLOCK | SOUND | LISTS,
         What::Island(I::Quick) => NET | SOUND | POWER | PRIVACY,
-        What::Island(I::Clock) => CLOCK,
+        What::Island(I::Clock) => CLOCK | SECOND,
         What::Island(I::Weather) => WEATHER,
         What::Island(I::Tray) => TRAY | ICONS,
         What::Island(I::Apps) | What::Widget(I::Apps) => APPS | ICONS,

@@ -109,6 +109,8 @@ struct Machine {
     used: bool,
     /// Something was pressed and we kept it, so Windows thinks Win was pressed alone.
     kept: bool,
+    /// Ctrl, Alt or Shift was held too, as at the beginning of a shortcut. Then letting go of Win does not mean Start.
+    with: bool,
     alt: bool,
     shift: bool,
     alt_kept: bool,
@@ -118,7 +120,7 @@ struct Machine {
 }
 impl Default for Machine {
     fn default() -> Self {
-        Self { win: false, by_hand: false, win_async: false, win_at: 0, used: false, kept: false, alt: false, shift: false, alt_kept: false, down: [false; 256], eaten: [false; 256] }
+        Self { win: false, by_hand: false, win_async: false, win_at: 0, used: false, kept: false, with: false, alt: false, shift: false, alt_kept: false, down: [false; 256], eaten: [false; 256] }
     }
 }
 #[derive(Debug, PartialEq, Default)]
@@ -151,11 +153,12 @@ impl Machine {
     /// running as administrator keeps its keys to itself. Without this the letters typed next
     /// would be taken for shortcuts.
     fn agree(&mut self, vk: u16, h: Held, now: u32) {
-        if matches!(VIRTUAL_KEY(vk), VK_LWIN | VK_RWIN | VK_LMENU | VK_RMENU | VK_MENU | VK_LSHIFT | VK_RSHIFT | VK_SHIFT | VK_LCONTROL | VK_RCONTROL) {
+        let win = matches!(VIRTUAL_KEY(vk), VK_LWIN | VK_RWIN);
+        if matches!(VIRTUAL_KEY(vk), VK_LMENU | VK_RMENU | VK_MENU | VK_LSHIFT | VK_RSHIFT | VK_SHIFT | VK_LCONTROL | VK_RCONTROL) {
             // These change with this very event.
             return;
         }
-        if self.win {
+        if self.win && !win {
             if h.win {
                 self.win_async = true;
             } else if self.win_async || self.used || now.wrapping_sub(self.win_at) >= 2000 {
@@ -205,7 +208,8 @@ impl Machine {
             VK_LWIN | VK_RWIN => {
                 if down {
                     if !was && !self.win {
-                        (self.win, self.win_async, self.used, self.kept, self.win_at) = (true, false, false, false, now);
+                        let with = self.alt || self.shift || self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize];
+                        (self.win, self.win_async, self.used, self.with, self.kept, self.win_at) = (true, false, false, with, false, now);
                     }
                 } else if !self.down[VK_LWIN.0 as usize] && !self.down[VK_RWIN.0 as usize] {
                     self.win_async = false;
@@ -213,7 +217,7 @@ impl Machine {
                     if active && !self.used && (on.win || self.kept) {
                         // Again, for those who hold Win back and give it to Windows only after the other key.
                         out.mask = true;
-                        if !self.kept {
+                        if !self.kept && !self.with {
                             out.key = Some(Key::Win);
                         }
                     }
@@ -235,6 +239,7 @@ impl Machine {
             }
             VK_LSHIFT | VK_RSHIFT | VK_SHIFT => {
                 self.shift = down;
+                self.with |= self.win && down;
                 return out;
             }
             VK_LCONTROL | VK_RCONTROL | VK_CONTROL => {
@@ -600,6 +605,35 @@ mod tests {
         assert_eq!(v[2], Verdict { swallow: true, mask: true, key: Some(Key::App(2, false)) });
         assert_eq!(v[3], Verdict::default());
         assert_eq!(v[4], Verdict { swallow: false, mask: true, key: None });
+    }
+    #[test]
+    fn win_release_after_modifiers_or_without_press() {
+        const CTRL: u16 = VK_LCONTROL.0;
+        const SHIFT: u16 = VK_LSHIFT.0;
+        // Modifiers held before Win, or Shift pressed with Win, must not open Start on Win release.
+        for keys in [
+            &[(CTRL, true), (LWIN, true), (LWIN, false), (CTRL, false)][..],
+            &[(ALT, true), (LWIN, true), (LWIN, false), (ALT, false)][..],
+            &[(SHIFT, true), (LWIN, true), (LWIN, false), (SHIFT, false)][..],
+            &[(LWIN, true), (SHIFT, true), (SHIFT, false), (LWIN, false)][..],
+        ] {
+            assert!(run(&mut Machine::default(), &ALL, keys).iter().all(|v| v.key.is_none()));
+        }
+        // Win+Shift+1 still launches a new window and masks Windows Start on release, in either modifier order.
+        for keys in [
+            &[(LWIN, true), (SHIFT, true), (0x31, true), (0x31, false), (SHIFT, false), (LWIN, false)][..],
+            &[(SHIFT, true), (LWIN, true), (0x31, true), (0x31, false), (LWIN, false), (SHIFT, false)][..],
+        ] {
+            let v = run(&mut Machine::default(), &ALL, keys);
+            assert_eq!(v[2], Verdict { swallow: true, mask: true, key: Some(Key::App(0, true)) });
+            let release = v.iter().zip(keys).find(|(_, k)| *k == &(LWIN, false)).unwrap().0;
+            assert_eq!(*release, Verdict { swallow: false, mask: true, key: None });
+        }
+        // Alt was let go where we could not see it, over a program running as administrator.
+        let mut m = Machine::default();
+        m.step(ALT, true, &ALL, 0, false);
+        m.agree(LWIN, Held { win: false, alt: false, shift: false, ctrl: false }, 0);
+        assert_eq!(run(&mut m, &ALL, &[(LWIN, true), (LWIN, false)])[1].key, Some(Key::Win));
     }
     #[test]
     fn everything_off_changes_nothing() {

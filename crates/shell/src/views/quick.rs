@@ -619,6 +619,7 @@ fn about_tile(st: &State, t: Tile) -> (char, &'static str, Option<bool>, Act) {
         Tile::Display => (g::SCREEN, tr("Display"), None, url("ms-settings:display")),
         Tile::Keyboard => (g::KEYBOARD, tr("Keyboard"), None, url("osk.exe")),
         Tile::Windows => (g::SETTINGS, "Windows", None, url("ms-settings:")),
+        Tile::Desktop => (g::WINDOW, tr("Show desktop"), None, Act::Desktop),
         Tile::Lock => (g::LOCK, tr("Lock"), None, Act::Session(Session::Lock)),
         Tile::Sleep => (g::MOON, tr("Sleep"), None, Act::Session(Session::Sleep)),
     }

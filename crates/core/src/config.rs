@@ -95,7 +95,8 @@ choice!(
         Keyboard,
         Windows,
         Lock,
-        Sleep
+        Sleep,
+        Desktop
     }
 );
 choice!(Engine { Google, DuckDuckGo, Bing, Brave });

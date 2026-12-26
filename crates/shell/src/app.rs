@@ -2076,6 +2076,8 @@ impl App {
         if let What::Menu(Menu::App(id)) = &what {
             self.st.jumps = smooth_platform::jumps::read(id);
         }
+        if what == What::Menu(Menu::Power) {
+            self.hibernate_changed(power::can_hibernate());
         }
         self.shown.tip = None;
         self.cancel(Tick::Tip);

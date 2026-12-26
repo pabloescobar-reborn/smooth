@@ -284,6 +284,8 @@ pub enum Act {
     ColorPicker,
     Quit,
     RestartExplorer,
+    /// Put all windows away, or bring them back.
+    Desktop,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -847,7 +849,7 @@ mod tests {
     }
     #[test]
     fn an_app_wears_the_badge_of_one_of_its_windows() {
-        let look = os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None };
+        let look = os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false };
         let mut st = State::new(Default::default(), look);
         let task = |windows: &[isize]| Task { id: "a".into(), windows: windows.to_vec(), pinned: true };
         let b = Bitmap::new(1, 1, vec![255; 4]);

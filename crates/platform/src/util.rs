@@ -255,6 +255,15 @@ pub fn run(target: &str, args: &str, admin: bool) -> bool {
         r.0 as isize > 32
     }
 }
+/// Put all windows away to show the desktop, or bring them back, as Win+D does.
+pub fn show_desktop() {
+    use windows::Win32::UI::Shell::{IShellDispatch4, Shell};
+    thread("desktop", || unsafe {
+        if let Ok(s) = CoCreateInstance::<_, IShellDispatch4>(&Shell, None, CLSCTX_INPROC_SERVER) {
+            let _ = s.ToggleDesktop();
+        }
+    });
+}
 /// Run a program as administrator and wait for it; whether it did what it was to do. Windows asks the user first.
 pub fn run_as_admin(exe: &str, args: &str) -> bool {
     unsafe {

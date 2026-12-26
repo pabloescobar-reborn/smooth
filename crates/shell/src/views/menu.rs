@@ -105,6 +105,7 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
                 i(g::EDIT, tr("Arrange the bars"), Act::Open(What::Arrange)),
                 i(g::APPS, tr("What is on the bars"), Act::Open(What::Settings(Page::Bar))),
                 None,
+                i(g::WINDOW, tr("Show desktop"), Act::Desktop),
                 i(g::SPEED, tr("Task Manager"), Act::Url("taskmgr.exe".into())),
                 i(g::RESTART, tr("Restart Explorer"), Act::RestartExplorer),
                 None,
@@ -226,9 +227,9 @@ mod tests {
     use super::*;
     #[test]
     fn hibernate_is_in_the_power_menu_only_while_windows_has_it() {
-        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None };
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false };
         let mut st = State::new(Default::default(), look);
-        let rows = |st: &State| items(st, 0, &Menu::Power).into_iter().flatten().collect::<Vec<_>>();
+        let rows = |st: &State| items(st, Ctx { apps: 9, monitor: 0, w: 1920.0, h: 1080.0 }, &Menu::Power).into_iter().flatten().collect::<Vec<_>>();
         let labels = |st: &State| rows(st).into_iter().map(|i| i.label.clone()).collect::<Vec<_>>();
         let hibernate = |st: &State| rows(st).iter().any(|i| matches!(i.act, Act::Session(Session::Hibernate)));
         assert!(!hibernate(&st));

@@ -123,6 +123,9 @@ not return within the time Windows allows, it would be removed without notice, s
 its idea of the held keys with the real one, since key releases disappear behind the lock screen and administrator prompts. And a release always
 goes where its press went: if Windows saw Ctrl go down and not come up, it would stay down for every program.
 
+Not everything that changes the volume is a key. A gesture on the touchpad goes straight to Explorer, which shows its bubble. When that window
+appears and the volume changes at the same moment, the window is hidden and the pill speaks instead (`core/bubble.rs`). One without the other is
+somebody else's business: a program that sets the volume by itself, or the brightness, which has the same window.
 While a program that runs as administrator is in front, Windows shows the hook nothing at all. But the Windows key is also registered as a
 hotkey, which is told in any case, and while the key is still down. A window nobody sees then takes the keyboard (`keys::step_in`), the hook
 sees the rest, and Win+E and the like are handed back to whoever was in front. `wins::foreground` answers as if nothing had happened.

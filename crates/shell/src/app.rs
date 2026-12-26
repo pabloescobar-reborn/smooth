@@ -253,6 +253,8 @@ pub struct App {
     pub pasting: Option<crate::clips::Pasting>,
     pub flight: Option<crate::clips::Flight>,
     pub shots: smooth_core::stash::ShotOffers,
+    /// What Windows shows the volume in, and whether the pill does it instead.
+    bubble: (isize, smooth_core::bubble::Bubble),
     /// The last version of a screenshot that is being drawn on.
     pub sketch: Option<u64>,
     /// What is being dragged into another program.
@@ -367,6 +369,7 @@ impl App {
             pasting: None,
             flight: None,
             shots: Default::default(),
+            bubble: Default::default(),
             sketch: None,
             taking: None,
             reveal: false,
@@ -1193,9 +1196,11 @@ impl App {
                 // While a slider is being dragged it knows better.
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
                 if !mine && st.sound != s {
+                    let turned = st.sound.device == s.device && (st.sound.volume, st.sound.muted) != (s.volume, s.muted);
                     let other = !st.sound.device.is_empty() && st.sound.device != s.device;
                     st.sound = s;
                     self.dirty |= topic::SOUND;
+                    let turned = turned && self.bubble.1.volume(Instant::now());
                     if matches!(smooth_core::search::level(st.draft(Field::Search)), Some((smooth_core::search::Level::Volume, _))) {
                         self.refresh_search();
                         self.dirty |= topic::SEARCH;
@@ -1203,6 +1208,9 @@ impl App {
                     if let Some(d) = self.st.sound.devices.iter().find(|d| other && d.id == self.st.sound.device) {
                         let (glyph, name) = (if d.headphones { g::HEADPHONES } else { g::SPEAKER }, d.name.clone());
                         self.hint(glyph, &name, "");
+                    }
+                    if turned {
+                        self.instead_of_bubble();
                     }
                 }
             }
@@ -1260,6 +1268,12 @@ impl App {
                     self.before = before;
                     self.claiming = Some((0, 0));
                     self.claim();
+                }
+            }
+            Msg::Windows(wins::Change::Bubble(h)) => {
+                self.bubble.0 = h;
+                if self.bubble.1.window(Instant::now()) {
+                    self.instead_of_bubble();
                 }
             }
             Msg::Windows(wins::Change::Taskbar) => {
@@ -1614,6 +1628,14 @@ impl App {
         self.look_around();
     }
 
+    /// Something other than the keys has changed the volume, and Windows is about to say so.
+    fn instead_of_bubble(&mut self) {
+        // Whoever leaves the volume keys to Windows wants its bubble, and in a game nothing of ours is in the way.
+        if keys::VOLUME.load(Relaxed) && !self.game {
+            wins::hide_bubble(self.bubble.0);
+            self.volume_shown();
+        }
+    }
     /// Hide the taskbar, take the keys: whatever the settings say.
     pub fn take_over(&mut self) {
         let g = &self.st.cfg.general;

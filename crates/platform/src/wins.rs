@@ -492,6 +492,32 @@ pub fn listed_game(exe: &str) -> bool {
     })
 }
 
+/// What Explorer puts its own surfaces in: the bubbles for volume and brightness, but also Alt+Tab and Task View.
+const ISLAND: &str = "XamlExplorerHostIslandWindow";
+/// Small enough for a bubble. The others cover the screen, or most of it.
+fn bubble_size(r: RECT, screen: RECT) -> bool {
+    let size = |r: RECT| (r.right - r.left, r.bottom - r.top);
+    let ((w, h), (sw, sh)) = (size(r), size(screen));
+    w > 0 && h > 0 && w * 3 < sw && h * 6 < sh
+}
+fn is_bubble(h: HWND) -> bool {
+    unsafe {
+        let mut r = RECT::default();
+        let mut m = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+        GetWindowRect(h, &mut r).is_ok() && GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut m).as_bool() && bubble_size(r, m.rcMonitor)
+    }
+}
+/// Hide it, if it is still what it was. Explorer shows it again by itself the next time, whether we are there or not.
+pub fn hide_bubble(h: isize) {
+    let h = hwnd(h);
+    unsafe {
+        if IsWindowVisible(h).as_bool() && class(h) == ISLAND && is_bubble(h) {
+            // Not waiting: if Explorer hangs, the bar must not hang with it.
+            let _ = ShowWindowAsync(h, SW_HIDE);
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Change {
     /// Something appeared, disappeared, moved between desktops, was dropped somewhere or minimised.
@@ -502,6 +528,8 @@ pub enum Change {
     Taskbar,
     /// The Start menu of Windows, or its search, has come to the front; who was there before.
     Start(isize),
+    /// A window like the one Windows shows the volume in; which one.
+    Bubble(isize),
 }
 /// The programs both of them belong to.
 fn is_start(h: HWND) -> bool {
@@ -554,8 +582,10 @@ pub fn watch(post: Post<Change>) {
                 Change::Moved
             }
             EVENT_OBJECT_SHOW => {
-                if !matches!(class(h).as_str(), "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
-                    return;
+                match class(h).as_str() {
+                    "Shell_TrayWnd" | "Shell_SecondaryTrayWnd" => {}
+                    ISLAND if is_bubble(h) => return tell(Change::Bubble(id(h))),
+                    _ => return,
                 }
                 // Explorer may show it as often as we hide it. Whoever hears of it looks again a little later.
                 let now = Instant::now();
@@ -567,6 +597,9 @@ pub fn watch(post: Post<Change>) {
             }
             _ => Change::List,
         };
+        tell(what);
+    }
+    fn tell(what: Change) {
         POST.with_borrow(|p| {
             if let Some(p) = p {
                 p(what)
@@ -678,6 +711,14 @@ mod tests {
         assert!(!is_fullscreen_window("Chrome_WidgetWin_1", WS_THICKFRAME, false, screen, screen));
         assert!(!is_fullscreen_window("IslandWindow", WS_POPUP, false, screen, screen));
         assert!(!is_fullscreen_window("Windows.UI.Core.CoreWindow", WS_POPUP, false, screen, screen));
+    }
+    #[test]
+    fn a_bubble_is_small() {
+        let screen = RECT { left: 1920, top: 0, right: 3840, bottom: 1080 };
+        assert!(bubble_size(RECT { left: 2734, top: 960, right: 3026, bottom: 1037 }, screen));
+        assert!(!bubble_size(screen, screen), "Task View");
+        assert!(!bubble_size(RECT { left: 2200, top: 300, right: 3500, bottom: 700 }, screen), "Alt+Tab");
+        assert!(!bubble_size(RECT::default(), screen));
     }
     #[test]
     fn click_through_and_overlay_styles() {

@@ -902,7 +902,7 @@ impl App {
         }
     }
     pub fn typed(&mut self, c: char) {
-        if c.is_control() || win::held(VK_CONTROL) && !win::held(VK_MENU) {
+        if self.key_used || c.is_control() || win::held(VK_CONTROL) && !win::held(VK_MENU) {
             return;
         }
         if self.shown.menu.is_some() {
@@ -943,6 +943,7 @@ impl App {
 
     fn key_down(&mut self, k: u16) {
         let k = VIRTUAL_KEY(k);
+        self.key_used = false;
         if self.composing() {
             return;
         }
@@ -1007,7 +1008,10 @@ impl App {
                 }
                 return;
             }
-            VK_RETURN | VK_SPACE if self.focus.is_some() => return self.press_focus(false),
+            VK_RETURN | VK_SPACE if self.focus.is_some() => {
+                self.key_used = true;
+                return self.press_focus(false);
+            }
             VK_APPS | VK_F10 if (k == VK_APPS || shift) && !menu => return self.press_focus(true),
             _ => {}
         }

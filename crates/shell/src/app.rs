@@ -212,6 +212,8 @@ pub struct App {
     pub focus: Option<(isize, Slot, Place)>,
     /// What the place with the focus is called.
     pub focus_name: String,
+    /// The last key pressed what has the focus, so the letter it makes is not for the field.
+    pub key_used: bool,
     /// The panel was opened by pointing, so it leaves with the pointer and never takes the keyboard.
     pub soft: bool,
     /// The window of the settings has the keyboard.
@@ -335,6 +337,7 @@ impl App {
             pointer: None,
             last: (0, 0),
             switch_cursor: None,
+            key_used: false,
             turned: 0,
             pulled: None,
             grab: crate::input::Grab::None,

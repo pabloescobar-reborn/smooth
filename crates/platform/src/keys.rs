@@ -211,6 +211,7 @@ impl Machine {
                     self.win_async = false;
                     let active = std::mem::replace(&mut self.win, false);
                     if active && !self.used && (on.win || self.kept) {
+                        // Again, for those who hold Win back and give it to Windows only after the other key.
                         out.mask = true;
                         if !self.kept {
                             out.key = Some(Key::Win);
@@ -275,7 +276,8 @@ impl Machine {
                 };
                 if let Some(k) = k {
                     self.kept = true;
-                    return Verdict { swallow: true, mask: false, key: (down && !was).then_some(k) };
+                    // At once: under load the release of Win may get to Windows without us.
+                    return Verdict { swallow: true, mask: down && !was, key: (down && !was).then_some(k) };
                 }
             }
             if down {
@@ -464,7 +466,7 @@ mod tests {
     #[test]
     fn numbered_apps() {
         let v = run(&mut Machine::default(), &ALL, &[(LWIN, true), (0x33, true), (0x33, true), (0x33, false), (LWIN, false)]);
-        assert_eq!(v[1], Verdict { swallow: true, mask: false, key: Some(Key::App(2, false)) });
+        assert_eq!(v[1], Verdict { swallow: true, mask: true, key: Some(Key::App(2, false)) });
         assert_eq!(v[2], Verdict { swallow: true, ..Default::default() }, "holding the key does not repeat");
         assert_eq!(v[4], Verdict { swallow: false, mask: true, key: None }, "start must not open afterwards");
     }
@@ -475,7 +477,7 @@ mod tests {
         // With and without the Windows key itself; neither opens the Start menu of Windows afterwards.
         for on in [ALL, On { win: false, ..ALL }] {
             let v = run(&mut Machine::default(), &on, &press);
-            assert_eq!(v[1], Verdict { swallow: true, mask: false, key: Some(Key::Clips) });
+            assert_eq!(v[1], Verdict { swallow: true, mask: true, key: Some(Key::Clips) });
             assert_eq!((v[2].key, v[2].swallow, v[3].swallow), (None, true, true));
             assert_eq!(v[4], Verdict { swallow: false, mask: true, key: None });
         }
@@ -554,7 +556,7 @@ mod tests {
         let mut m = Machine::default();
         assert_eq!(m.step(LWIN, true, &ALL, 0, false), Verdict::default());
         m.agree(V, no_win, 200);
-        assert_eq!(m.step(V, true, &ALL, 200, false), Verdict { swallow: true, mask: false, key: Some(Key::Clips) });
+        assert_eq!(m.step(V, true, &ALL, 200, false), Verdict { swallow: true, mask: true, key: Some(Key::Clips) });
         assert_eq!(m.step(LWIN, true, &ALL, 200, true), Verdict::default());
         assert_eq!(m.step(V, false, &ALL, 300, false), Verdict { swallow: true, mask: false, key: None });
         assert_eq!(m.step(LWIN, false, &ALL, 360, false), Verdict { swallow: false, mask: true, key: None });
@@ -566,7 +568,7 @@ mod tests {
         assert_eq!(sent(LWIN, true), Verdict::default());
         assert_eq!(sent(LWIN, false), Verdict { swallow: false, mask: true, key: Some(Key::Win) });
         sent(LWIN, true);
-        assert_eq!(sent(0x56, true), Verdict { swallow: true, mask: false, key: Some(Key::Clips) });
+        assert_eq!(sent(0x56, true), Verdict { swallow: true, mask: true, key: Some(Key::Clips) });
         sent(0x56, false);
         assert_eq!(sent(LWIN, false), Verdict { swallow: false, mask: true, key: None });
         // The next one is by hand again, and only the finger ends it.
@@ -595,7 +597,7 @@ mod tests {
         let v = run(&mut m, &ALL, &[(LWIN, true), (VK_RWIN.0, true), (0x33, true), (VK_RWIN.0, false), (LWIN, false)]);
         assert_eq!(v[0], Verdict::default());
         assert_eq!(v[1], Verdict::default());
-        assert_eq!(v[2], Verdict { swallow: true, mask: false, key: Some(Key::App(2, false)) });
+        assert_eq!(v[2], Verdict { swallow: true, mask: true, key: Some(Key::App(2, false)) });
         assert_eq!(v[3], Verdict::default());
         assert_eq!(v[4], Verdict { swallow: false, mask: true, key: None });
     }

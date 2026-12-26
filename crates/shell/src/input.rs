@@ -1277,7 +1277,6 @@ impl App {
     fn native(&mut self, k: VIRTUAL_KEY, shift: bool) {
         // Parts of Explorer that have a number instead of a name.
         const RUN: &str = "shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}";
-        const DESKTOP: &str = "shell:::{3080f90d-d7ad-11d9-bd95-0000947b0257}";
         const WINDOWS: &str = "shell:::{3080f90e-d7ad-11d9-bd95-0000947b0257}";
         let (program, part) = match k {
             VK_L => return util::session::lock(),
@@ -1288,7 +1287,7 @@ impl App {
             VK_P => ("DisplaySwitch.exe", ""),
             VK_E => ("explorer.exe", ""),
             VK_R => ("explorer.exe", RUN),
-            VK_D | VK_M => ("explorer.exe", DESKTOP),
+            VK_D | VK_M => return self.show_desktop(),
             VK_TAB => ("explorer.exe", WINDOWS),
             _ => return,
         };

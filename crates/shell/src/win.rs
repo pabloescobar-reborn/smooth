@@ -363,8 +363,15 @@ pub fn host() -> Result<isize> {
         let _ = RegisterShellHookWindow(h);
         let _ = RegisterPowerSettingNotification(h.into(), &windows::Win32::System::SystemServices::GUID_CONSOLE_DISPLAY_STATE, DEVICE_NOTIFY_WINDOW_HANDLE);
         let _ = WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);
-        // Another instance may run without our rights, or with more.
-        let _ = ChangeWindowMessageFilterEx(h, call_message(), MSGFLT_ALLOW, None);
+        // Another instance may run without our rights, or with more; Explorer runs at medium
+        // integrity and broadcasts TaskbarCreated when it restarts.
+        let [shell, explorer, call] = IDS.get();
+        let call = if call != 0 { call } else { call_message() };
+        for msg in [shell, explorer, call] {
+            if msg != 0 {
+                let _ = ChangeWindowMessageFilterEx(h, msg, MSGFLT_ALLOW, None);
+            }
+        }
         smooth_platform::clipboard::watch(id(h));
         Ok(id(h))
     }
@@ -379,6 +386,10 @@ pub fn pair(x: i32, y: i32, w: i32, h: i32) -> Result<(isize, isize)> {
         let show = CreateWindowExW(common | WS_EX_TRANSPARENT | WS_EX_LAYERED, CLASS, w!(""), WS_POPUP, x, y, w, h, None, None, Some(hi.into()), None)?;
         let _ = SetLayeredWindowAttributes(show, COLORREF(0), 255, LWA_ALPHA);
         let input = CreateWindowExW(common, CLASS, &HSTRING::from(smooth_core::APP), WS_POPUP, x, y, w, h, None, None, Some(hi.into()), None).inspect_err(|_| destroy(id(show)))?;
+        // Explorer may send its messages about the reserved strips even if we run as administrator and it does not.
+        for h in [show, input] {
+            let _ = ChangeWindowMessageFilterEx(h, STRIP, MSGFLT_ALLOW, None);
+        }
         SetWindowRgn(input, Some(CreateRectRgn(0, 0, 0, 0)), false);
         for h in [show, input] {
             // They cover the whole screen, but are not a program in full screen. Without this mark Windows takes them for one,

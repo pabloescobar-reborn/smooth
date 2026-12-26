@@ -545,6 +545,13 @@ pub fn start(post: Post<Event>) {
         let _ = CreateWindowExW(Default::default(), w!("Static"), None, WS_CHILD, 0, 0, 0, 0, Some(h), None, Some(hi.into()), None);
         // Programs running as administrator are allowed to talk to us, and so are the ones below.
         let _ = ChangeWindowMessageFilterEx(h, WM_COPYDATA, MSGFLT_ALLOW, None);
+        // When Smooth runs elevated, UIPI blocks Explorer (medium integrity) from sending
+        // internal Shell_TrayWnd messages (such as WM_USER + 449 for 4-finger touchpad virtual
+        // desktop switching) to our proxy window. Allow the WM_USER taskbar range so `proc`
+        // can forward them to Explorer's real Shell_TrayWnd.
+        for msg in WM_USER..WM_USER + 1024 {
+            let _ = ChangeWindowMessageFilterEx(h, msg, MSGFLT_ALLOW, None);
+        }
         let bar = explorer().map_or(0, id);
         HOST.with_borrow_mut(|host| {
             if let Some(host) = host {

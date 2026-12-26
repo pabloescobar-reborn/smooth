@@ -1509,6 +1509,7 @@ impl App {
             tray::stop();
             taskbar::give_back(Duration::ZERO);
             self.st.tray.clear();
+            self.st.badges.clear();
         }
         self.reserve();
     }
@@ -2143,6 +2144,10 @@ impl App {
                 drop(icons);
                 self.st.tray = v;
                 self.dirty |= topic::TRAY;
+            }
+            tray::Event::Badges(v) => {
+                self.st.badges = v.into_iter().map(|(w, p)| (w, Bitmap::new(p.w, p.h, p.bgra.clone()))).collect();
+                self.dirty |= topic::APPS;
             }
             tray::Event::Balloon { hwnd, title, body } => {
                 let exe = self.st.tray.iter().find(|i| i.hwnd == hwnd).and_then(|i| util::process_path(tray::owner_pid(i))).unwrap_or_default();

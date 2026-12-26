@@ -339,6 +339,8 @@ pub struct Look {
     pub font: String,
     pub style: MotionStyle,
     pub speed: MotionSpeed,
+    /// Icons on the bar hop. Only with the springy style; calm ones never do.
+    pub hop: bool,
     pub marquee: bool,
     pub album_colour: bool,
 }
@@ -518,6 +520,7 @@ impl Default for Look {
             font: String::new(),
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
+            hop: true,
             marquee: true,
             album_colour: true,
         }
@@ -1012,6 +1015,14 @@ mod tests {
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
     }
+    #[test]
+    fn icons_hop_until_somebody_turns_it_off() {
+        let mut c = Config::parse("[look]\nstyle = \"springy\"");
+        assert!(c.look.hop);
+        c.look.hop = false;
+        assert!(!Config::parse(&toml::to_string_pretty(&c).unwrap()).look.hop);
+    }
+
     #[test]
     fn round_trip() {
         let mut c = Config::default();

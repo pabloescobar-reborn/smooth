@@ -1532,6 +1532,7 @@ impl App {
                 MotionSpeed::Snappy => Speed::Snappy,
             },
             reduced: !sys.animations,
+            grounded: !cfg.look.hop,
         };
         self.st.pal = Palette::new(dark, accent, cfg.look.tint);
     }

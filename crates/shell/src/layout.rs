@@ -281,6 +281,10 @@ pub fn at(st: &State, ctx: Ctx, x: f32, y: f32, s: (f32, f32)) -> Rect {
     let top = if y + s.1 > ctx.h - MARGIN { y - s.1 } else { y };
     rect(x.clamp(MARGIN, (ctx.w - s.0 - MARGIN).max(MARGIN)), top.clamp(MARGIN, (ctx.h - s.1 - MARGIN).max(MARGIN)), s.0, s.1)
 }
+/// Follow an island that slides back once a neighbouring panel closes.
+pub fn follow_island(x: f32, old: Rect, new: Rect) -> f32 {
+    new.x + (x - old.x).clamp(0.0, new.w)
+}
 pub fn middle(ctx: Ctx, s: (f32, f32)) -> Rect {
     rect(((ctx.w - s.0) / 2.0).round(), ((ctx.h - s.1) / 2.0 - 12.0).max(MARGIN).round(), s.0, s.1)
 }
@@ -417,5 +421,12 @@ mod tests {
                 assert!(r.x >= MARGIN && r.right() <= ctx.w - MARGIN && r.y >= MARGIN && r.bottom() <= ctx.h);
             }
         }
+    }
+    #[test]
+    fn menu_follows_an_island_when_a_panel_closes() {
+        let (old, new) = (rect(300.0, 0.0, 400.0, 40.0), rect(500.0, 0.0, 200.0, 40.0));
+        assert_eq!(follow_island(324.0, old, new), 524.0);
+        assert_eq!(follow_island(524.0, new, new), 524.0);
+        assert_eq!(follow_island(690.0, old, new), 700.0, "it has become narrower");
     }
 }

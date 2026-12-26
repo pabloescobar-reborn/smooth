@@ -669,3 +669,4 @@ No lyrics for this song = Brak tekstu tej piosenki
 They come from lrclib.net = Pochodzą z lrclib.net
 Show lyrics = Pokaż tekst piosenki
 Hide lyrics = Ukryj tekst piosenki
+Show on the bar = Pokaż na pasku

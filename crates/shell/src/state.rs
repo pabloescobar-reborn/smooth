@@ -225,6 +225,7 @@ pub enum Act {
     Session(Session),
     Wifi(bool),
     Bluetooth(bool),
+    NightLight,
     Connect(String, bool),
     Disconnect,
     Forget(String),
@@ -440,6 +441,7 @@ pub struct State {
     pub battery: Option<os::power::Battery>,
     pub screens: Vec<os::power::Screen>,
     pub mode: Option<os::power::Mode>,
+    pub night_light: Option<bool>,
     pub plans: Vec<os::power::Plan>,
     pub in_use: os::privacy::InUse,
 
@@ -546,6 +548,7 @@ impl State {
             battery: None,
             screens: vec![],
             mode: None,
+            night_light: None,
             plans: vec![],
             in_use: Default::default(),
             stats: Default::default(),

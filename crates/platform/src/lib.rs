@@ -15,6 +15,7 @@ pub mod keys;
 pub mod logon;
 pub mod media;
 pub mod net;
+pub mod night_light;
 pub mod notify;
 pub mod pair;
 pub mod power;

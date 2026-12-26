@@ -602,7 +602,8 @@ fn about_tile(st: &State, t: Tile) -> (char, &'static str, Option<bool>, Act) {
         Tile::Dark => (if dark { g::MOON } else { g::SUN }, if dark { tr("Dark") } else { tr("Light") }, Some(dark), Act::Dark(!dark)),
         Tile::Screenshot => (g::PICTURE, tr("Screenshot"), None, url("ms-screenclip:")),
         Tile::Picker => (g::PICKER, tr("Colour picker"), None, Act::ColorPicker),
-        Tile::Night => (g::NIGHT, tr("Night light"), None, url("ms-settings:nightlight")),
+        // Windows keeps its state in a form of its own. Where that is not understood, its settings open instead.
+        Tile::Night => (g::NIGHT, tr("Night light"), st.night_light, if st.night_light.is_some() { Act::NightLight } else { url("ms-settings:nightlight") }),
         Tile::Cast => (g::CAST, tr("Cast"), None, url("ms-settings-connectabledevices:devicediscovery")),
         Tile::Access => (g::ACCESS, tr("Accessibility"), None, url("ms-settings:easeofaccess")),
         Tile::WindowsDark => (g::HALF, tr("Dark apps"), Some(st.look.dark), Act::WindowsDark(!st.look.dark)),

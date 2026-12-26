@@ -76,7 +76,7 @@ fn step_in(vk: u16) {
         return;
     }
     if held(VIRTUAL_KEY(vk)) {
-        STATE.with_borrow_mut(|s| s.0.step(vk, true, &On { win: true, ..Default::default() }, GetTickCount64() as u32, false));
+        STATE.with_borrow_mut(|s| s.0.step(vk, true, &On { win: true, ..Default::default() }, unsafe { GetTickCount64() } as u32, false));
     } else {
         step_back();
     }

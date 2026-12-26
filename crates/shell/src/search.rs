@@ -146,7 +146,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         }
     }
     let quiet = st.sound.mic == Some(true);
-    let commands: [(&'static str, char, Act); 14] = [
+    let commands: [(&'static str, char, Act); 15] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
         ("Sleep", g::MOON, Act::Session(Session::Sleep)),

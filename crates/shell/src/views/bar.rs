@@ -665,9 +665,19 @@ fn privacy(f: &mut Flow, st: &State) {
     const PART: f32 = 24.0;
     let who = |apps: &[String], does: &str| {
         let names: Vec<String> = apps.iter().map(|a| st.app_name(a)).collect();
-        if names.is_empty() { String::new() } else { format!("{} {does}", names.join(", ")) }
+        if names.is_empty() {
+            String::new()
+        } else {
+            format!("{} {does}", names.join(", "))
+        }
     };
-    let color = if quiet { c.bad } else if mic { c.warn } else { c.good };
+    let color = if quiet {
+        c.bad
+    } else if mic {
+        c.warn
+    } else {
+        c.good
+    };
     f.behind(PART * (mic as u8 + camera as u8) as f32, |ui, r| ui.p.fill(r.inset(0.0, ((r.h - CHIP) / 2.0).max(1.5)), BOX, color.alpha(0.18)));
     let part = |f: &mut Flow, glyph: char, color: Color, label: &str, who: String, act: Act| {
         f.add(PART, |ui, r| {

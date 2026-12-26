@@ -407,6 +407,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle("Alt+Tab", tr("Live window switcher; type to filter, Del closes"), cfg.general.alt_tab, |c| c.general.alt_tab ^= true);
             if cfg.general.alt_tab {
                 l.toggle(tr("Choose windows with a click"), tr("Pointing at one in Alt+Tab changes nothing"), cfg.general.switch_on_click, |c| c.general.switch_on_click ^= true);
+                l.toggle(tr("Only this screen"), tr("Show only windows on the screen under the pointer in Alt+Tab"), cfg.general.alt_tab_this_screen, |c| c.general.alt_tab_this_screen ^= true);
             }
             l.toggle(tr("Volume keys"), tr("The pill shows the volume instead of the Windows bubble"), cfg.general.media_keys, |c| c.general.media_keys ^= true);
             l.toggle(

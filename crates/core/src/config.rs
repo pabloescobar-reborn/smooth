@@ -312,6 +312,7 @@ pub struct General {
     pub alt_tab: bool,
     /// In Alt+Tab only a click chooses a window, not pointing at it.
     pub switch_on_click: bool,
+    pub alt_tab_this_screen: bool,
     pub media_keys: bool,
     /// Win+V opens our list of copied things.
     pub clips_key: bool,
@@ -498,6 +499,7 @@ impl Default for General {
             win_key: true,
             alt_tab: true,
             switch_on_click: false,
+            alt_tab_this_screen: false,
             media_keys: true,
             clips_key: true,
             clock: Clock::Auto,
@@ -1021,6 +1023,16 @@ mod tests {
         assert!(c.look.hop);
         c.look.hop = false;
         assert!(!Config::parse(&toml::to_string_pretty(&c).unwrap()).look.hop);
+    }
+
+    #[test]
+    fn alt_tab_this_screen_defaults_to_false_and_round_trips() {
+        let mut c = Config::parse("[general]\nalt_tab = true");
+        assert!(!c.general.alt_tab_this_screen);
+        c.general.alt_tab_this_screen = true;
+        let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert!(saved.general.alt_tab_this_screen);
+        assert!(saved.general.alt_tab);
     }
 
     #[test]

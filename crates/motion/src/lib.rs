@@ -276,7 +276,7 @@ mod tests {
 
     #[test]
     fn a_list_sets_out_at_once_and_stops_at_its_end() {
-        let m = Motion { style: Style::Springy, speed: Speed::Normal, reduced: false };
+        let m = Motion { style: Style::Springy, speed: Speed::Normal, ..Default::default() };
         for (notch, going) in [(true, false), (true, true), (false, true)] {
             let (s, kick) = m.scroll(notch, going);
             let s = s.unwrap();

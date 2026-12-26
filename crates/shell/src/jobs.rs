@@ -70,6 +70,8 @@ pub enum Msg {
     /// A file that could not be written.
     NotSaved(PathBuf),
     Icon(String, Option<Pixels>),
+    /// An app with that name could not open what was dropped on it.
+    NotOpened(String),
     /// The id and the name of an app that is gone, or what went wrong.
     Uninstalled(String, String, Result<(), String>),
     Apps(Vec<os::apps::App>),

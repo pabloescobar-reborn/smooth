@@ -66,6 +66,8 @@ pub enum Tick {
     Reveal,
     /// Is the window on the pointer still wanted there?
     Haul,
+    /// Something from another program is held over an app: bring its window.
+    Bring,
     /// Icons of what is being started hop again.
     Hop,
     Switcher,
@@ -288,6 +290,8 @@ pub struct App {
     pub sketch: Option<u64>,
     /// What is being dragged into another program.
     pub taking: Option<crate::clips::Taking>,
+    /// The app or the window that something from another program is held over.
+    pub under: Option<crate::input::Under>,
     /// Bring what is selected into view after the next painting.
     pub reveal: bool,
     apps_at: Option<Instant>,
@@ -420,6 +424,7 @@ impl App {
             bubble: Default::default(),
             sketch: None,
             taking: None,
+            under: None,
             reveal: false,
             apps_at: None,
             apps_again: vec![],
@@ -833,6 +838,7 @@ impl App {
             }
             Tick::Claim => self.claim(),
             Tick::Haul => self.haul(),
+            Tick::Bring => self.bring(),
             Tick::Look => {
                 self.look_around();
                 // Explorer does not always say so when a strip is gone.
@@ -1125,7 +1131,7 @@ impl App {
             }
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
-            Ev::Drop(h, files, text) => self.dropped(h, files, text),
+            Ev::Drop(h, at, files, text) => self.dropped(h, at, files, text),
             Ev::Drag(h, at) => self.dragged(h, at),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
             Ev::Placed(_) => {
@@ -1445,6 +1451,7 @@ impl App {
             Msg::Copied(c) => self.copied(c),
             Msg::Dragged => self.drag_on(),
             Msg::Taken(yes) => self.taken(yes),
+            Msg::NotOpened(name) => self.say(tr("That did not work"), &name),
             Msg::Icon(k, p) => {
                 // Whatever is still in use will be asked for again.
                 if st.icons.borrow().len() > 500 + st.apps.len() {

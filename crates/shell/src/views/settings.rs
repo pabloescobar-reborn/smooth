@@ -304,6 +304,7 @@ fn rows(l: &mut List, p: Page) {
             dates(l);
             l.toggle(tr("Time before the date"), "", cfg.general.time_first, |c| c.general.time_first ^= true);
             l.section(tr("Music"));
+            l.toggle(tr("Lyrics"), tr("The line being sung stands in the pill. The name of the song is sent to lrclib.net"), cfg.home.lyrics, |c| c.home.lyrics ^= true);
             l.toggle(tr("Short song name"), tr("Only the name, without the artist, and it does not scroll"), cfg.bar.short_song, |c| c.bar.short_song ^= true);
             l.section(tr("Size of each item"));
             for i in Island::ALL.iter().copied().filter(|i| cfg.bar.edge_of(*i).is_some()) {

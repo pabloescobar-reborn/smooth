@@ -769,6 +769,8 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (all - h) / 2.0, w, h))
 }
 
+/// How wide the words of a song may be in the pill.
+const LYRIC: f32 = 250.0;
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     let (low, side) = (f.h < TWO, (f.h - 4.0).min(30.0));
@@ -809,11 +811,13 @@ fn pill(f: &mut Flow, st: &State) {
         Pill::Media => {
             let Some(t) = &st.track else { return };
             let brief = st.cfg.bar.short_song;
+            // One width for all the words, or the islands beside it would move with every line.
+            let sung = st.line();
             let name = if brief { smooth_core::song::short(&t.title, &t.artist) } else { &t.title };
             // Only the name, or both of them on two lines.
             let one = brief || low || t.artist.is_empty();
             let w = f.sh.measure(name, 13.0, 600, None).0.max(if one { 0.0 } else { f.sh.measure(&t.artist, 11.5, 400, None).0 }).ceil() + 2.0;
-            let shown = w.min(if brief { SHORT } else { 210.0 });
+            let shown = if sung.is_some() { LYRIC } else { w.min(if brief { SHORT } else { 210.0 }) };
             let (bare, key) = (bare(st, Island::Pill), side.min(26.0));
             let (out, start, near, end) = if bare { (3.0, 2.0, 3.0, 11.0 * f.k) } else { (0.0, (f.h - side) / 2.0, 5.0, (14.0 * f.k).max(12.0)) };
             let side = if bare { side.min(f.h - 6.0) } else { side };
@@ -844,6 +848,11 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.x += near;
             f.add(shown, |ui, r| {
+                if let Some(line) = sung.filter(|l| !l.is_empty()) {
+                    // A long line is written smaller before it is cut short.
+                    let size = [13.0, 12.0, 11.0].into_iter().find(|s| ui.p.measure(line, *s, 600) <= r.w).unwrap_or(11.0);
+                    return ui.text(line, r, size, 600, c.text);
+                }
                 let full = ui.p.measure(name, 13.0, 600);
                 let (title, artist) = if one { (r, None) } else { (rect(r.x, 6.0, r.w, 18.0), Some(rect(r.x, 23.0, r.w, 16.0))) };
                 let style = Ui::style(13.0, 600, c.text, Align::Left);

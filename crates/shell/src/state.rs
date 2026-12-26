@@ -8,6 +8,7 @@ use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
 use smooth_core::ics::Event;
 use smooth_core::jumps::Group;
+use smooth_core::lyrics::{self, Line};
 use smooth_core::release::{Release, Version};
 use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
@@ -485,6 +486,8 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
+    /// The words of the song that is playing.
+    pub lyrics: Vec<Line>,
     /// Something small that has just changed: a sign, what it is, and how it is now.
     pub hint: Option<(char, String, String, Instant)>,
     pub tray: Vec<os::tray::Icon>,
@@ -597,6 +600,7 @@ impl State {
             code: None,
             shot: None,
             volume_until: None,
+            lyrics: vec![],
             hint: None,
             tray: vec![],
             weather: None,
@@ -748,6 +752,11 @@ impl State {
         self.cfg.bar.pins.as_deref().unwrap_or(&self.taskbar_pins)
     }
     /// Keep the session current while hidden so switching Music back on works immediately.
+    /// The line that is being sung. Empty while nobody sings, and `None` when the words are not known.
+    pub fn line(&self) -> Option<&str> {
+        let t = self.visible_track().filter(|t| t.playing && !self.lyrics.is_empty())?;
+        Some(lyrics::line_at(&self.lyrics, t.now()).map_or("", |i| self.lyrics[i].text.as_str()))
+    }
     pub fn visible_track(&self) -> Option<&os::media::Track> {
         self.track.as_ref().filter(|_| self.cfg.home.media)
     }

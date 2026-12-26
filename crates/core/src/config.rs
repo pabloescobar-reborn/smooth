@@ -383,6 +383,8 @@ pub struct Bar {
 #[serde(default)]
 pub struct Home {
     pub media: bool,
+    /// The words of the song, which come from the internet.
+    pub lyrics: bool,
     pub timer: bool,
     pub stash: bool,
     pub todo: bool,
@@ -535,7 +537,7 @@ impl Default for Bar {
 }
 impl Default for Home {
     fn default() -> Self {
-        Self { media: true, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
+        Self { media: true, lyrics: false, timer: true, stash: true, todo: true, notifications: true, calendar: true, focus_minutes: 25 }
     }
 }
 impl Default for WeatherCfg {

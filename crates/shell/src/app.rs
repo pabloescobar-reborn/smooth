@@ -16,6 +16,7 @@ use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, Motio
 use smooth_core::devices::{self as gear, Wanted};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
+use smooth_core::lyrics::{self, Song};
 use smooth_core::release::{Memory, News, Version};
 use smooth_core::stash::StashKind;
 use smooth_core::store::{self, KeptTimer};
@@ -69,6 +70,10 @@ pub enum Tick {
     Apps,
     Files,
     Towns,
+    /// The next line of the song.
+    Line,
+    /// Ask for the words of what has been playing for a moment.
+    Lyrics,
     NightLight,
     NightLightRead,
     Rescan,
@@ -184,6 +189,8 @@ pub struct App {
     walls: HashMap<isize, Rc<Bitmap>>,
     /// How full each limit was at the last look: account, limit, length.
     used_up: HashMap<(String, String, i64), f32>,
+    /// Songs whose words were asked for.
+    songs: HashMap<String, Vec<Song>>,
     /// When T3 Code last wrote something.
     agents_at: Option<(u64, std::time::SystemTime)>,
     /// Whether they are being watched, and which of them were spoken about.
@@ -263,6 +270,11 @@ pub fn file(name: &str) -> PathBuf {
     util::data_dir().join(name)
 }
 
+/// What a song is remembered by.
+fn song_key(t: &media::Track) -> String {
+    format!("{}\n{}", t.title, t.artist)
+}
+
 impl App {
     pub fn new(run: Run) -> Result<App> {
         let _ = std::fs::create_dir_all(util::data_dir());
@@ -315,6 +327,7 @@ impl App {
             lister: wins::Lister::default(),
             walls: HashMap::new(),
             used_up: HashMap::new(),
+            songs: HashMap::new(),
             agents_at: None,
             batteries: (false, Default::default()),
             hover: None,
@@ -613,6 +626,14 @@ impl App {
         } else if home && playing {
             self.after(Tick::Second, 1000);
         }
+        let sings = self.st.visible_track().filter(|t| t.playing && self.visible && !self.game).and_then(|t| {
+            let now = t.now();
+            self.st.lyrics.iter().find(|l| l.at > now).map(|l| l.at - now)
+        });
+        match sings {
+            Some(s) => self.later(Tick::Line, (s * 1000.0) as u64 + 5),
+            None => self.cancel(Tick::Line),
+        }
         // When does what the pill shows run out?
         let now = Instant::now();
         let ends = [self.st.volume_until, self.st.hint.as_ref().map(|h| h.3), self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
@@ -654,6 +675,20 @@ impl App {
                     self.timer_done();
                 }
                 self.dirty |= topic::TIMER | if self.shown.panel.as_ref().is_some_and(|p| p.what == What::Home) { topic::MEDIA } else { 0 };
+            }
+            Tick::Line => self.dirty |= topic::MEDIA,
+            Tick::Lyrics => {
+                let Some(t) = self.st.visible_track().filter(|t| t.playing) else { return };
+                let key = song_key(t);
+                if !self.songs.contains_key(&key) {
+                    if let Some(url) = lyrics::address(&t.title, &t.artist, t.duration) {
+                        if self.songs.len() > 200 {
+                            self.songs.clear();
+                        }
+                        self.songs.insert(key.clone(), vec![]);
+                        jobs::songs(&self.link, key, url);
+                    }
+                }
             }
             Tick::Stats => {
                 let top = match self.shown.panel.as_ref().map(|p| &p.what) {
@@ -1104,6 +1139,15 @@ impl App {
                 if st.cfg.home.media {
                     self.dirty |= topic::MEDIA;
                 }
+                self.lyrics();
+            }
+            Msg::Songs(key, found) => {
+                match found {
+                    Some(v) => self.songs.insert(key, v),
+                    // To be asked for when it plays again.
+                    None => self.songs.remove(&key),
+                };
+                self.lyrics();
             }
             Msg::Words(found) => match found {
                 Ok(t) if t.is_empty() => self.say(tr("No text in this picture"), ""),
@@ -1811,6 +1855,21 @@ impl App {
             self.dirty |= topic::PILL;
         }
     }
+    /// The words that go with what is playing, as far as they are known.
+    fn lyrics(&mut self) {
+        let track = self.st.visible_track().filter(|_| self.st.cfg.home.lyrics);
+        let known = track.and_then(|t| Some((self.songs.get(&song_key(t))?, t.duration)));
+        let wanted = known.is_none() && track.is_some_and(|t| t.playing) && !self.run.hands_off;
+        let lines = known.and_then(|(v, d)| lyrics::pick(v, d)).map(|s| s.lines.clone()).unwrap_or_default();
+        if wanted {
+            // Who skips through a list wants none of them.
+            self.later(Tick::Lyrics, 1200);
+        }
+        if lines != self.st.lyrics {
+            self.st.lyrics = lines;
+            self.dirty |= topic::MEDIA;
+        }
+    }
     fn power(&mut self) {
         let b = power::battery();
         if b != self.st.battery {
@@ -2443,6 +2502,9 @@ impl App {
         }
         if was.ai != now.ai {
             self.after(Tick::Limits, 0);
+        }
+        if (was.home.lyrics, was.home.media) != (now.home.lyrics, now.home.media) {
+            self.lyrics();
         }
         if was.batteries != now.batteries {
             if was.batteries.listen_only != now.batteries.listen_only {

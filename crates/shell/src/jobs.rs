@@ -5,6 +5,7 @@ use smooth_core::date::{self, Date};
 use smooth_core::feeds::{self, Town, Weather};
 use smooth_core::i18n::tr;
 use smooth_core::ics::{self, Event};
+use smooth_core::lyrics::{self, Song};
 use smooth_core::removal::Remove;
 use smooth_core::stash::{is_shot, Picture, StashKind};
 use smooth_core::usage::{self, Plan};
@@ -24,6 +25,8 @@ use windows::Win32::UI::WindowsAndMessaging::PostMessageW;
 pub enum Msg {
     Key(os::keys::Key),
     Track(Option<os::media::Track>),
+    /// Recordings of the song with that key; `None` if nobody answered.
+    Songs(String, Option<Vec<Song>>),
     /// The words in a picture.
     Words(Result<String, String>),
     Levels([f32; os::audio::BANDS]),
@@ -336,6 +339,17 @@ pub fn weather(link: &Link, t: &Town) {
     );
     let link = link.clone();
     thread("weather", move || link.send(Msg::Weather(os::web::get(&url).ok().and_then(|j| feeds::weather(&j)))));
+}
+pub fn songs(link: &Link, key: String, url: String) {
+    let link = link.clone();
+    thread("lyrics", move || {
+        let found = match os::web::get(&url) {
+            Ok(j) => Some(lyrics::songs(&j)),
+            Err(e) if os::web::missing(&e) => Some(vec![]),
+            Err(_) => None,
+        };
+        link.send(Msg::Songs(key, found))
+    });
 }
 pub fn words(link: &Link, path: String) {
     let link = link.clone();

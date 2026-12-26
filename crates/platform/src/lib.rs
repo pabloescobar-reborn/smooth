@@ -9,6 +9,7 @@ pub mod audio;
 pub mod clipboard;
 pub mod dns;
 pub mod files;
+mod gpu;
 pub mod headset;
 pub mod image;
 pub mod jumps;

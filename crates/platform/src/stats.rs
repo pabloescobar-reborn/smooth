@@ -19,6 +19,8 @@ pub struct Disk {
 }
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct Stats {
+    pub gpu_details: crate::gpu::Details,
+    pub gpu: Vec<(String, f32)>,
     /// 0–1.
     pub cpu: f32,
     pub mem_used: u64,
@@ -37,6 +39,7 @@ pub struct Process {
 
 #[derive(Default)]
 pub struct Sampler {
+    gpu: Option<crate::gpu::Gpu>,
     cpu: (u64, u64),
     net: Option<(u64, u64, Instant)>,
     /// `(creation_time, kernel + user)` per PID for `top()`.
@@ -61,6 +64,15 @@ fn cpu_times() -> (u64, u64) {
 
 impl Sampler {
     pub fn sample(&mut self) -> Stats {
+        self.sample_with_gpu(false, false)
+    }
+    pub fn sample_with_gpu(&mut self, gpu_enabled: bool, details: bool) -> Stats {
+        let (gpu, gpu_details) = if gpu_enabled {
+            self.gpu.get_or_insert_default().sample(details)
+        } else {
+            self.gpu = None;
+            Default::default()
+        };
         let (idle, total) = cpu_times();
         let (di, dt) = (idle.saturating_sub(self.cpu.0), total.saturating_sub(self.cpu.1));
         let first = self.cpu.1 == 0;
@@ -81,7 +93,7 @@ impl Sampler {
             self.disks = Some((disks(), now));
         }
         let disks = self.disks.as_ref().map_or(vec![], |d| d.0.clone());
-        Stats { cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
+        Stats { gpu, gpu_details, cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
     }
 
     /// Drop cached per-process timings so reopening the widget starts fresh.

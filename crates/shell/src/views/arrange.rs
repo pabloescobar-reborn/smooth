@@ -32,6 +32,7 @@ pub fn glyph(i: Island) -> char {
         Island::Tray => g::MORE,
         Island::Memory => g::MEMORY,
         Island::Cpu => g::CPU,
+        Island::Gpu => g::SCREEN,
         Island::Disk => g::DISK,
         Island::Network => g::NETWORK,
         Island::Ai => g::BOLT,

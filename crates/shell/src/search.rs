@@ -145,6 +145,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
             v.push(app_hit(st, &a.id, s + known + st.habits.lift(q, &a.id)));
         }
     }
+    let quiet = st.sound.mic == Some(true);
     let commands: [(&'static str, char, Act); 14] = [
         ("Settings", g::SETTINGS, Act::Open(What::Settings(Page::General))),
         ("Lock", g::LOCK, Act::Session(Session::Lock)),
@@ -153,6 +154,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Restart", g::RESTART, Act::Session(Session::Restart)),
         ("Shut down", g::POWER, Act::Session(Session::ShutDown)),
         ("Sign out", g::SIGN_OUT, Act::Session(Session::SignOut)),
+        (if quiet { "Unmute microphone" } else { "Mute microphone" }, if quiet { g::MIC } else { g::MIC_OFF }, Act::Mic(!quiet)),
         ("Focus", g::FOCUS, Act::Focus),
         ("Quick settings", g::SETTINGS, Act::Open(What::Quick(Quick::Main))),
         ("Screenshot", g::PICTURE, Act::Url("ms-screenclip:".into())),
@@ -162,7 +164,7 @@ pub fn results(st: &State, query: &str) -> Vec<Hit> {
         ("Weather", g::SUN, Act::Open(What::Weather)),
     ];
     for (name, glyph, act) in commands {
-        if name == "Weather" && st.weather.is_none() {
+        if name == "Weather" && st.weather.is_none() || name.ends_with("microphone") && st.sound.mic.is_none() {
             continue;
         }
         if name == "Hibernate" && !st.can_hibernate {

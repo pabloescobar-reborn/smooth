@@ -412,14 +412,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
         }
         Island::Quick => {
-            if !st.in_use.microphone.is_empty() {
-                f.icon(g::MIC, 13.0, c.warn);
-                f.gap(7.0);
-            }
-            if !st.in_use.camera.is_empty() {
-                f.icon(g::CAMERA, 13.0, c.good);
-                f.gap(7.0);
-            }
+            privacy(f, st);
             // Each opens its own part. Everything else on the island opens all of it.
             let own = |f: &mut Flow, glyph: char, col: Color, name: &str, q: Quick| {
                 let more = 4.0 * f.k;
@@ -662,6 +655,45 @@ fn tray(f: &mut Flow, st: &State) {
     }
     f.x += pad + out;
 }
+/// The sign that somebody listens or looks, there only while it is so or while the microphones are muted.
+fn privacy(f: &mut Flow, st: &State) {
+    let (c, quiet) = (f.c, st.sound.mic == Some(true));
+    let (mic, camera) = (quiet || !st.in_use.microphone.is_empty(), !st.in_use.camera.is_empty());
+    if !mic && !camera {
+        return;
+    }
+    const PART: f32 = 24.0;
+    let who = |apps: &[String], does: &str| {
+        let names: Vec<String> = apps.iter().map(|a| st.app_name(a)).collect();
+        if names.is_empty() { String::new() } else { format!("{} {does}", names.join(", ")) }
+    };
+    let color = if quiet { c.bad } else if mic { c.warn } else { c.good };
+    f.behind(PART * (mic as u8 + camera as u8) as f32, |ui, r| ui.p.fill(r.inset(0.0, ((r.h - CHIP) / 2.0).max(1.5)), BOX, color.alpha(0.18)));
+    let part = |f: &mut Flow, glyph: char, color: Color, label: &str, who: String, act: Act| {
+        f.add(PART, |ui, r| {
+            ui.p.icon(glyph, r, 13.0, color);
+            let s = ui.spot(r.center(PART, 30f32.min(r.h - 5.0)), label, BOX, act);
+            s.alt = Act::Open(What::Menu(Menu::Bar));
+            s.tip = Some(if who.is_empty() { label.into() } else { format!("{who} · {label}") });
+            s.detail = who;
+        });
+    };
+    if mic {
+        // Whoever is in a call reaches for it in a hurry.
+        let (label, act) = match st.sound.mic {
+            Some(true) => (tr("Unmute microphone"), Act::Mic(false)),
+            Some(false) => (tr("Mute microphone"), Act::Mic(true)),
+            None => (tr("Settings"), Act::Url("ms-settings:privacy-microphone".into())),
+        };
+        let who = who(&st.in_use.microphone, tr("is listening"));
+        part(f, if quiet { g::MIC_OFF } else { g::MIC }, if quiet { c.bad } else { c.warn }, label, who, act);
+    }
+    if camera {
+        part(f, g::CAMERA, c.good, tr("Camera settings"), who(&st.in_use.camera, tr("is using the camera")), Act::Url("ms-settings:privacy-webcam".into()));
+    }
+    f.gap(8.0);
+}
+
 /// What holds several things together where there is no glass of their own.
 fn boxed(ui: &mut Ui, r: Rect) {
     ui.p.fill(r.inset(0.0, ((r.h - CHIP) / 2.0).max(1.5)), BOX, ui.c.card);

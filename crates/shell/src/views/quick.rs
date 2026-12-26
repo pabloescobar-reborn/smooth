@@ -272,6 +272,13 @@ fn main(ui: &mut Ui, mut a: Rect) {
     ui.icon_button(foot.cut_right(36.0), g::SETTINGS, tr("Settings"), Act::Open(What::Settings(Page::General)));
     ui.icon_button(foot.cut_right(36.0), g::LOCK, tr("Lock"), Act::Session(Session::Lock));
     ui.icon_button(foot.cut_right(36.0), g::EDIT, tr("Choose the tiles"), Act::Open(What::Quick(Quick::Tiles)));
+    if let Some(quiet) = st.sound.mic {
+        let r = foot.cut_right(36.0);
+        if quiet {
+            ui.p.fill(r.center(32.0, 32.0), 10.0, c.bad.alpha(0.22));
+        }
+        ui.icon_button(r, if quiet { g::MIC_OFF } else { g::MIC }, if quiet { tr("Unmute microphone") } else { tr("Mute microphone") }, Act::Mic(!quiet));
+    }
     if let Some(b) = &st.battery {
         ui.p.icon(battery_glyph(b), foot.cut_left(24.0), 18.0, c.text);
         foot.cut_left(6.0);

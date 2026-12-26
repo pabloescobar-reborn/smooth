@@ -270,6 +270,8 @@ pub enum Act {
     ChooseTown(bool),
     Output(String),
     Mute,
+    /// Mute all microphones, or none.
+    Mic(bool),
     MuteApp(String, bool),
     Mode(os::power::Mode),
     Plan(u128),

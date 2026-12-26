@@ -621,7 +621,11 @@ fn about_tile(st: &State, t: Tile) -> (char, &'static str, Option<bool>, Act) {
         Tile::Files => (g::FOLDER, tr("Files"), None, url("explorer.exe")),
         Tile::Clipboard => (g::PASTE, tr("Clipboard"), None, Act::Open(What::Clips)),
         Tile::Wallpaper => (g::BRUSH, tr("Wallpaper"), None, Act::Open(What::Widget(Island::Wallpaper))),
-        Tile::Hotspot => (g::HOTSPOT, tr("Hotspot"), None, url("ms-settings:network-mobilehotspot")),
+        // Without a connection to share, Windows does not say whether it is on.
+        Tile::Hotspot => {
+            let on = st.net.hotspot.as_ref().map(|h| h.on);
+            (g::HOTSPOT, tr("Hotspot"), on, on.map_or_else(|| url(smooth_platform::net::HOTSPOT_SETTINGS), |on| Act::Hotspot(!on)))
+        }
         Tile::Vpn => (g::VPN, "VPN", None, url("ms-settings:network-vpn")),
         Tile::Display => (g::SCREEN, tr("Display"), None, url("ms-settings:display")),
         Tile::Keyboard => (g::KEYBOARD, tr("Keyboard"), None, url("osk.exe")),

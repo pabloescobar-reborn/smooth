@@ -693,6 +693,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         name: "Lighthouse".into(),
         wireless: true,
         bars: 3,
+        hotspot: Some(os::net::Hotspot { on: true, clients: Some(2) }),
         wifi: Some(true),
         scanning: false,
         bluetooth: Some(true),

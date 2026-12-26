@@ -81,7 +81,6 @@ pub mod g {
     pub const CUP: char = '\u{EC32}';
     pub const TASKS: char = '\u{E9D9}';
     pub const TERMINAL: char = '\u{E756}';
-    pub const HOTSPOT: char = '\u{E88A}';
     pub const VPN: char = '\u{E705}';
     pub const WINDOW: char = '\u{E8A7}';
     pub const FOCUS: char = '\u{F272}';
@@ -92,6 +91,7 @@ pub mod g {
     pub const BOLT: char = '\u{E945}';
     pub const SCREEN: char = '\u{E7F4}';
     pub const PLACE: char = '\u{E707}';
+    pub const HOTSPOT: char = '\u{E88A}';
     pub const CAST: char = '\u{EC15}';
     pub const PICKER: char = '\u{EF3C}';
     pub const ACCESS: char = '\u{E776}';

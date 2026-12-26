@@ -302,6 +302,9 @@ impl App {
                 }
             }
 
+            Act::Hotspot(on) => {
+                let _ = self.to.net.send(net::Cmd::Hotspot(on));
+            }
             Act::NightLight => {
                 if self.night_light.click(smooth_platform::night_light::active()).is_none() {
                     self.say(tr("Night light"), tr("Not available"));

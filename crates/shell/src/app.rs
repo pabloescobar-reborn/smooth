@@ -480,6 +480,12 @@ impl App {
         self.fetch();
         self.check_focus();
         self.demand();
+        // Where a window shrinks to: its icon, if that can be seen on its screen, or else on the only one with a bar.
+        let replace = !self.run.trial && self.st.cfg.general.replace_taskbar && self.visible && !self.game;
+        win::minimize_targets(self.st.wins.iter().filter(|_| replace).filter_map(|w| {
+            let screen = self.bars().find(|s| s.m.id == w.monitor).or(self.bars().next())?;
+            Some((w.hwnd, screen.minimize_rect(self.st.owner.get(&w.hwnd)?)?))
+        }));
         crate::uia::publish(self);
     }
     /// Load the pictures somebody has asked for.

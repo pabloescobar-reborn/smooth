@@ -736,7 +736,7 @@ impl App {
                 // Nobody sees the bars while the screen is off.
                 self.after(Tick::Look, if self.visible { 2000 } else { 20_000 });
             }
-            Tick::Cover => taskbar::cover(),
+            Tick::Cover => taskbar::cover_again(),
             Tick::Tip => self.show_tip(),
             Tick::Unhover => {
                 // On the way from the bar to what opened there, which has a gap in between.

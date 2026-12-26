@@ -10,6 +10,7 @@ pub mod feeds;
 pub mod habits;
 pub mod i18n;
 pub mod ics;
+pub mod jumps;
 pub mod layout;
 pub mod looks;
 pub mod night_light;

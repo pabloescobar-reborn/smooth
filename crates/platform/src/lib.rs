@@ -11,6 +11,7 @@ pub mod dns;
 pub mod files;
 pub mod headset;
 pub mod image;
+pub mod jumps;
 pub mod keys;
 pub mod logon;
 pub mod media;

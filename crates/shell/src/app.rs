@@ -2050,8 +2050,9 @@ impl App {
         }
     }
     pub fn open_menu(&mut self, what: What, monitor: isize, x: f32, y: f32) {
-        if what == What::Menu(Menu::Power) {
-            self.hibernate_changed(power::can_hibernate());
+        if let What::Menu(Menu::App(id)) = &what {
+            self.st.jumps = smooth_platform::jumps::read(id);
+        }
         }
         self.shown.tip = None;
         self.cancel(Tick::Tip);

@@ -1,7 +1,7 @@
 //! The program: one thread that waits, hears what happened, changes the state and repaints
 //! what the change touched. Between events it sleeps.
 use crate::icons::FACE;
-use crate::jobs::{self, Link, Loader, Msg};
+use crate::jobs::{self, Link, Loader, Msg, StatsAsk};
 use crate::overlay::{in_the_middle, Overlay, Panel, Scene, Shown, Side, Slot};
 use crate::state::*;
 use crate::surface::{Place, Poke, LEAP};
@@ -12,7 +12,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::devices::{self as gear, Wanted};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
@@ -147,7 +147,7 @@ pub struct Services {
     pub notes: Sender<notify::Cmd>,
     pub light: Sender<power::Cmd>,
     pub power: Sender<power::Pick>,
-    pub stats: Sender<(Option<bool>, bool, bool)>,
+    pub stats: Sender<StatsAsk>,
     pub clips: Sender<()>,
     pub loader: Loader,
 }
@@ -705,14 +705,24 @@ impl App {
                 }
             }
             Tick::Stats => {
-                let top = match self.shown.panel.as_ref().map(|p| &p.what) {
-                    Some(What::Widget(Island::Memory)) => Some(true),
-                    Some(What::Widget(Island::Cpu)) => Some(false),
+                let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
+                    Some(What::Widget(i)) => Some(*i),
                     _ => None,
                 };
-                let details = self.panel() == Some(&What::Widget(Island::Gpu));
-                let gpu = details || self.st.cfg.bar.islands().any(|i| i == Island::Gpu);
-                let _ = self.to.stats.send((top, gpu, details));
+                let bar = self.visible && !self.game && self.bars().any(|s| Edge::ALL.iter().any(|e| s.side(*e) == Side::Here));
+                let on_bar = |i| bar && self.st.cfg.bar.islands().any(|x| x == i);
+                let ask = StatsAsk {
+                    disks: widget == Some(Island::Disk) || on_bar(Island::Disk),
+                    disk_activity: widget == Some(Island::Disk) || on_bar(Island::Disk) && self.st.cfg.bar.disk == DiskShows::Activity,
+                    gpu: widget == Some(Island::Gpu) || on_bar(Island::Gpu),
+                    gpu_details: widget == Some(Island::Gpu),
+                    top: match widget {
+                        Some(Island::Memory) => Some(true),
+                        Some(Island::Cpu) => Some(false),
+                        _ => None,
+                    },
+                };
+                let _ = self.to.stats.send(ask);
             }
             Tick::Pill => {
                 let now = Instant::now();
@@ -2596,6 +2606,9 @@ impl App {
         }
         if was.bar.pins != now.bar.pins || was.bar.start_pins != now.bar.start_pins {
             crate::search::pins_changed(&mut self.st);
+        }
+        if was.bar.islands().any(|i| i == Island::Disk) != now.bar.islands().any(|i| i == Island::Disk) || was.bar.disk != now.bar.disk {
+            self.later(Tick::Stats, 0);
         }
         if was.bar.icons != now.bar.icons || was.bar.magnify != now.bar.magnify {
             self.after(Tick::Dress, 0);

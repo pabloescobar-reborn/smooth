@@ -202,19 +202,27 @@ fn keep_picture(p: &Pixels, png: Option<&[u8]>, from: &str) -> Option<Copied> {
     })
 }
 
+#[derive(Clone, Copy)]
+pub struct StatsAsk {
+    pub disks: bool,
+    pub disk_activity: bool,
+    pub gpu: bool,
+    pub gpu_details: bool,
+    pub top: Option<bool>,
+}
+
 /// Measures the computer when asked: `Some(true)` also lists what takes the most memory, `Some(false)` processor.
-pub fn stats(link: &Link) -> Sender<(Option<bool>, bool, bool)> {
-    let (tx, rx) = channel::<(Option<bool>, bool, bool)>();
+pub fn stats(link: &Link) -> Sender<StatsAsk> {
+    let (tx, rx) = channel::<StatsAsk>();
     let link = link.clone();
     thread("stats", move || {
         let mut s = os::stats::Sampler::default();
-        while let Ok(mut top) = rx.recv() {
-            while let Ok(t) = rx.try_recv() {
-                top = t;
+        while let Ok(mut ask) = rx.recv() {
+            while let Ok(next) = rx.try_recv() {
+                ask = next;
             }
-            let (top, gpu, details) = top;
-            let now = s.sample_with_gpu(gpu, details);
-            let list = match top {
+            let now = s.sample_with_gpu(ask.gpu, ask.gpu_details, ask.disks, ask.disk_activity);
+            let list = match ask.top {
                 Some(m) => Some(s.top(6, m)),
                 None => {
                     s.clear_top();

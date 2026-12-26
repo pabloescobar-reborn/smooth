@@ -69,10 +69,10 @@ fn cpu_times() -> (u64, u64) {
 }
 
 impl Sampler {
-    pub fn sample(&mut self) -> Stats {
-        self.sample_with_gpu(false, false)
+    pub fn sample(&mut self, disks: bool, disk_activity: bool) -> Stats {
+        self.sample_with_gpu(false, false, disks, disk_activity)
     }
-    pub fn sample_with_gpu(&mut self, gpu_enabled: bool, details: bool) -> Stats {
+    pub fn sample_with_gpu(&mut self, gpu_enabled: bool, details: bool, disks: bool, disk_activity: bool) -> Stats {
         let (gpu, gpu_details) = if gpu_enabled {
             self.gpu.get_or_insert_default().sample(details)
         } else {
@@ -95,12 +95,16 @@ impl Sampler {
             (down, up) = (rx.saturating_sub(r0) as f64 / s, tx.saturating_sub(t0) as f64 / s);
         }
         self.net = Some((rx, tx, now));
-        if self.disks.as_ref().is_none_or(|d| now - d.1 > Duration::from_secs(30)) {
-            self.disks = Some((disks(), now));
+        if disks && self.disks.as_ref().is_none_or(|d| now - d.1 > Duration::from_secs(30)) {
+            self.disks = Some((self::disks(), now));
         }
-        let mut disks = self.disks.as_ref().map_or(vec![], |d| d.0.clone());
-        self.activity(&mut disks);
-        Stats { gpu, gpu_details, cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks, down, up }
+        let mut list = self.disks.as_ref().filter(|_| disks).map_or(vec![], |d| d.0.clone());
+        if disk_activity && !list.is_empty() {
+            self.activity(&mut list);
+        } else {
+            self.drives.clear();
+        }
+        Stats { gpu, gpu_details, cpu: if first || dt == 0 { 0.0 } else { 1.0 - di as f32 / dt as f32 }, mem_used: m.ullTotalPhys - m.ullAvailPhys, mem_total: m.ullTotalPhys, disks: list, down, up }
     }
 
     /// Partitions of one drive share its activity, as in Task Manager.
@@ -260,5 +264,13 @@ mod tests {
         assert_eq!(s.process_total, 0);
         assert!(s.top_at.is_none());
 
+    }
+    #[test]
+    fn sample_skips_disks_and_clears_drive_history_when_unused() {
+        let mut s = Sampler::default();
+        s.drives.insert(0, (10, 20));
+        let out = s.sample(false, false);
+        assert!(out.disks.is_empty());
+        assert!(s.drives.is_empty());
     }
 }

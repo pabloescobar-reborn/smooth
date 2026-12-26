@@ -10,6 +10,7 @@ pub mod devices;
 pub mod edit;
 pub mod feeds;
 pub mod habits;
+pub mod flow;
 pub mod i18n;
 pub mod ics;
 pub mod jumps;

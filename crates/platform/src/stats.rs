@@ -1,4 +1,5 @@
 //! Processor, memory, disks, network traffic. Read only while something shows them.
+use smooth_core::flow::{Count, Flow};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 use windows::core::*;
@@ -45,7 +46,8 @@ pub struct Process {
 pub struct Sampler {
     gpu: Option<crate::gpu::Gpu>,
     cpu: (u64, u64),
-    net: Option<(u64, u64, Instant)>,
+    net: Flow,
+    net_at: Option<Instant>,
     /// Idle time and clock of each drive, by its number.
     drives: HashMap<u32, (i64, i64)>,
     /// `(creation_time, kernel + user)` per PID for `top()`.
@@ -87,14 +89,10 @@ impl Sampler {
         unsafe {
             let _ = GlobalMemoryStatusEx(&mut m);
         }
-        let (rx, tx) = traffic();
+        let traffic = traffic();
         let now = Instant::now();
-        let (mut down, mut up) = (0.0, 0.0);
-        if let Some((r0, t0, at)) = self.net {
-            let s = (now - at).as_secs_f64().max(0.001);
-            (down, up) = (rx.saturating_sub(r0) as f64 / s, tx.saturating_sub(t0) as f64 / s);
-        }
-        self.net = Some((rx, tx, now));
+        let secs = self.net_at.replace(now).map_or(0.0, |at| (now - at).as_secs_f64());
+        let (down, up) = self.net.speed(traffic, secs);
         if disks && self.disks.as_ref().is_none_or(|d| now - d.1 > Duration::from_secs(30)) {
             self.disks = Some((self::disks(), now));
         }
@@ -187,18 +185,15 @@ fn process_cpu(old: Option<(u64, u64)>, created: u64, used: u64, dt: u64) -> f32
     }
 }
 
-fn traffic() -> (u64, u64) {
+fn traffic() -> Option<Count> {
     unsafe {
         // Only the interface that leads to the internet; virtual ones would count twice.
         let mut i = 0u32;
         if GetBestInterface(u32::from_le_bytes([1, 1, 1, 1]), &mut i) != 0 {
-            return (0, 0);
+            return None;
         }
         let mut row = MIB_IF_ROW2 { InterfaceIndex: i, ..Default::default() };
-        if GetIfEntry2(&mut row).is_err() {
-            return (0, 0);
-        }
-        (row.InOctets, row.OutOctets)
+        GetIfEntry2(&mut row).is_ok().then_some(Count { adapter: i, down: row.InOctets, up: row.OutOctets })
     }
 }
 

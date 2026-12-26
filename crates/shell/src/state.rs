@@ -191,6 +191,8 @@ pub enum Act {
     Window(isize),
     CloseWindow(isize),
     Media(os::media::Cmd),
+    /// Copy the words in a picture.
+    Words(String),
     Timer(i64),
     Focus,
     TimerPause,

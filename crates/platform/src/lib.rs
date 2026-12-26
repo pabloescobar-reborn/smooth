@@ -17,6 +17,7 @@ pub mod media;
 pub mod net;
 pub mod night_light;
 pub mod notify;
+pub mod ocr;
 pub mod pair;
 pub mod power;
 pub mod privacy;

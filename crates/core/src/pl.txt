@@ -608,3 +608,7 @@ Getting the weather for {} = Pobieram pogodę dla: {}
 No town of that name = Nie ma takiej miejscowości
 Where are you? = Gdzie jesteś?
 Apply = Zastosuj
+Copy the text in it = Kopiuj tekst z obrazu
+Text copied = Skopiowano tekst
+No text in this picture = Na tym obrazie nie ma tekstu
+Windows could not read this picture = Windows nie mógł odczytać tego obrazu

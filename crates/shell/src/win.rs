@@ -9,7 +9,7 @@ use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::System::Power::*;
 use windows::Win32::System::RemoteDesktop::*;
-use windows::Win32::System::SystemServices::{GUID_ACTIVE_POWERSCHEME, GUID_CONSOLE_DISPLAY_STATE};
+use windows::Win32::System::SystemServices::{GUID_ACTIVE_POWERSCHEME, GUID_CONSOLE_DISPLAY_STATE, GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::Input::Ime::*;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -49,6 +49,8 @@ pub enum Ev {
     /// The shell hook: code and window.
     Shell(u32, isize),
     Clipboard,
+    /// The brightness of the laptop's own panel, 0–1. Also once at the beginning.
+    Light(f32),
     Settings(u32),
     Display,
     /// Woke up from sleep.
@@ -302,6 +304,8 @@ unsafe extern "system" fn proc(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT
                         push(Ev::Visible(s.Data[0] != 0));
                     } else if s.PowerSetting == GUID_ACTIVE_POWERSCHEME {
                         push(Ev::Power);
+                    } else if s.PowerSetting == GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS {
+                        push(Ev::Light(s.Data[0].min(100) as f32 / 100.0));
                     }
                 }
                 _ => push(Ev::Power),
@@ -364,7 +368,7 @@ pub fn host() -> Result<isize> {
         let hi = GetModuleHandleW(None)?;
         let h = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, HOST, &home(), WS_POPUP, 0, 0, 0, 0, None, None, Some(hi.into()), None)?;
         let _ = RegisterShellHookWindow(h);
-        for setting in [GUID_CONSOLE_DISPLAY_STATE, GUID_ACTIVE_POWERSCHEME] {
+        for setting in [GUID_CONSOLE_DISPLAY_STATE, GUID_ACTIVE_POWERSCHEME, GUID_DEVICE_POWER_POLICY_VIDEO_BRIGHTNESS] {
             let _ = RegisterPowerSettingNotification(h.into(), &setting, DEVICE_NOTIFY_WINDOW_HANDLE);
         }
         let _ = WTSRegisterSessionNotification(h, NOTIFY_FOR_THIS_SESSION);

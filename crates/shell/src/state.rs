@@ -1,6 +1,7 @@
 //! Everything the interface can show, and everything it can ask for.
 use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
+use smooth_core::bubble::Level;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, AppsOn, Config, Edge, Island, Skin, Tile};
 use smooth_core::date::{minutes, Date};
@@ -409,7 +410,7 @@ pub struct Shot {
 pub enum Pill {
     /// Agents that wait or work, when there is nothing else to tell.
     Agents,
-    Volume,
+    Level(Level),
     Hint,
     Toast,
     Shot,
@@ -502,7 +503,10 @@ pub struct State {
     pub agents: Option<Vec<Agent>>,
     pub code: Option<Code>,
     pub shot: Option<Shot>,
-    pub volume_until: Option<Instant>,
+    /// The volume or the brightness has just changed, and until when the pill says so.
+    pub level: Option<(Level, Instant)>,
+    /// The brightness of the laptop's own panel, 0–1.
+    pub light: f32,
     /// The words of the song that is playing.
     pub lyrics: Vec<Line>,
     /// Something small that has just changed: a sign, what it is, and how it is now.
@@ -619,7 +623,8 @@ impl State {
             toast: None,
             code: None,
             shot: None,
-            volume_until: None,
+            level: None,
+            light: 0.0,
             lyrics: vec![],
             hint: None,
             tray: vec![],
@@ -828,8 +833,8 @@ impl State {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
-        if self.volume_until.is_some_and(|t| t > now) {
-            Pill::Volume
+        if let Some((what, _)) = self.level.filter(|l| l.1 > now) {
+            Pill::Level(what)
         } else if self.hint.as_ref().is_some_and(|h| h.3 > now) {
             Pill::Hint
         } else if shot.is_some() && shot > toast {

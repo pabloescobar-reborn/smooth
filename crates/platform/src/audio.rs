@@ -189,7 +189,7 @@ fn all_controls(e: &IMMDeviceEnumerator) -> Vec<Control> {
     list().unwrap_or_default()
 }
 /// The programs behind these controls, each of them once.
-fn sessions(list: Vec<Entry>) -> Vec<Session> {
+fn sessions(list: Vec<Control>) -> Vec<Session> {
     let mut out: Vec<Session> = vec![];
     // Listening to the levels makes a session too, but there is nothing to hear of it.
     let own = std::env::current_exe().unwrap_or_default();

@@ -146,7 +146,8 @@ Login codes are found by looking at notifications on your computer, stay there, 
 pin one. The clipboard list, pictures included, is a folder on your computer and nothing else. It can be switched off, and
 leaves out what password managers mark as private. AI plan limits come from files T3 Code and Codex keep on your computer and
 from the status line of Claude Code, which you can connect in the settings; Smooth never signs in anywhere for them. The
-pictures of people in notifications come from the list of notifications Windows keeps.
+pictures of people in notifications come from the list of notifications Windows keeps, which is only read while the home
+panel, the pill or login codes need it.
 
 ## Limits from anywhere
 

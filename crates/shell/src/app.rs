@@ -144,12 +144,20 @@ pub struct Services {
     pub media: Sender<media::Cmd>,
     pub net: Sender<net::Cmd>,
     pub devices: Sender<devices::Cmd>,
-    pub notes: Sender<notify::Cmd>,
+    /// While something needs them.
+    pub notes: Option<Sender<notify::Cmd>>,
     pub light: Sender<power::Cmd>,
     pub power: Sender<power::Pick>,
     pub stats: Sender<StatsAsk>,
     pub clips: Sender<()>,
     pub loader: Loader,
+}
+impl Services {
+    pub fn notes(&self, c: notify::Cmd) {
+        if let Some(to) = &self.notes {
+            let _ = to.send(c);
+        }
+    }
 }
 
 /// How it was started.
@@ -308,7 +316,7 @@ impl App {
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
             net: net::start(link.post(Msg::Net)),
             devices: devices::start(link.post(Msg::Devices)),
-            notes: notify::start(link.post(Msg::Notes)),
+            notes: st.cfg.reads_notifications().then(|| notify::start(link.post(Msg::Notes))),
             light: power::brightness(link.post(Msg::Screens)),
             power: power::schemes(link.post(Msg::Schemes)),
             stats: jobs::stats(&link),
@@ -2277,6 +2285,10 @@ impl App {
     // Things that happen to the user.
 
     fn notes(&mut self, e: notify::Event) {
+        if self.to.notes.is_none() {
+            // Read before they were switched off.
+            return;
+        }
         match e {
             notify::Event::Denied => self.st.notes_denied = true,
             notify::Event::All(v, new) => {
@@ -2586,6 +2598,11 @@ impl App {
         if was.feeds.calendars != now.feeds.calendars {
             self.st.events.clear();
             self.later(Tick::Calendars, 0);
+        }
+        if now.reads_notifications() != self.to.notes.is_some() {
+            self.to.notes = now.reads_notifications().then(|| notify::start(self.link.post(Msg::Notes)));
+            self.st.notes.clear();
+            self.st.notes_denied = false;
         }
         if was.alerts.agents != now.alerts.agents {
             self.after(Tick::Agents, 0);

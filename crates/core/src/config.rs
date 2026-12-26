@@ -890,6 +890,10 @@ impl Config {
         c.repair();
         c
     }
+    /// Does anything need the notifications of other programs? If not, nobody reads them.
+    pub fn reads_notifications(&self) -> bool {
+        self.home.notifications || self.alerts.in_pill || self.alerts.codes
+    }
     /// Everything dark or everything light. A colour of the top bar gives way to the one it had on the other side.
     pub fn darken(&mut self, dark: bool) {
         self.look.theme = if dark { Theme::Dark } else { Theme::Light };

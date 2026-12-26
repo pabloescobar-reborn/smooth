@@ -41,7 +41,7 @@ fn agenda_height(st: &State) -> f32 {
 fn has(st: &State, day: bool) -> (bool, bool, bool) {
     let h = &st.cfg.home;
     let time = day || st.cfg.bar.edge_of(Island::Clock).is_none();
-    (h.media && !day && st.track.is_some(), h.timer && time, h.calendar && time)
+    (!day && st.visible_track().is_some(), h.timer && time, h.calendar && time)
 }
 /// How high everything below the greeting is.
 fn tall(st: &State, day: bool) -> f32 {
@@ -179,7 +179,7 @@ pub fn body(ui: &mut Ui, day: bool) {
 
 fn media(ui: &mut Ui, r: Rect) {
     let (st, c) = (ui.st, ui.c);
-    let Some(t) = &st.track else { return };
+    let Some(t) = st.visible_track() else { return };
     let tint = music_color(st, &ui.c);
     ui.p.fill_gradient(r, 18.0, &[(0.0, tint.alpha(0.26)), (1.0, tint.alpha(0.07))], true);
     let mut a = r.inset(12.0, 12.0);

@@ -235,6 +235,12 @@ pub fn settle() {
 pub struct Strip {
     hwnd: isize,
 }
+/// How much of a screen is kept free above and below, in pixels.
+pub fn reserved(m: &crate::util::Monitor) -> Option<(i32, i32)> {
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    unsafe { GetMonitorInfoW(HMONITOR(m.id as _), &mut info).as_bool() }.then(|| (info.rcWork.top - m.y, m.y + m.h - info.rcWork.bottom))
+}
+
 impl Strip {
     pub fn new(hwnd: isize, message: u32) -> Strip {
         ask(move || {

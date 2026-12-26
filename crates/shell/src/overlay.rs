@@ -139,6 +139,15 @@ pub enum Slot {
     Bar(Island),
 }
 
+/// How often to ask again for the same strip. Explorer may have its reasons, and asking moves maximised windows.
+const STRIP_TRIES: u8 = 5;
+
+/// Whether to ask Explorer for the strip once more. It gets a few tries, and all of them again once the strip has held.
+fn ask_again(tries: &mut u8, lost: bool) -> bool {
+    *tries = if lost { tries.saturating_add(1) } else { 0 };
+    lost && *tries <= STRIP_TRIES
+}
+
 pub struct Overlay {
     pub m: Monitor,
     pub scale: f32,
@@ -165,8 +174,9 @@ pub struct Overlay {
     thumbs: Thumbs,
     thumbs_at: Option<Instant>,
     thumbs_for: Vec<(isize, Rect)>,
-    /// What keeps windows off the dock and off the top bar.
     strips: [Option<Strip>; 2],
+    strips_at: Option<Instant>,
+    strip_tries: u8,
     pub bar: Vec<(Island, Surface)>,
     /// Those of them that are in the dock.
     dock: Vec<Island>,
@@ -303,6 +313,8 @@ impl Overlay {
             thumbs_at: None,
             thumbs_for: vec![],
             strips: [None, None],
+            strips_at: None,
+            strip_tries: 0,
             bar: vec![],
             dock: st.cfg.bar.dock.clone(),
             slab: None,
@@ -490,6 +502,7 @@ impl Overlay {
         if self.desk.is_some() {
             return;
         }
+        self.strips_at = Some(Instant::now());
         // Windows knows one strip for each window, and we happen to have two of them.
         for (e, h) in [(Edge::Bottom, self.show), (Edge::Top, self.input)] {
             let strip = &mut self.strips[e as usize];
@@ -511,6 +524,22 @@ impl Overlay {
     }
     pub fn forget_strips(&mut self) {
         self.strips = [None, None];
+        self.strips_at = None;
+        self.strip_tries = 0;
+    }
+    /// Reserve the strips again if Explorer dropped one from this screen's work area. As new ones, since the old ones may
+    /// still be on Explorer's list without counting.
+    pub fn check_strips(&mut self, st: &State) {
+        // It takes a moment until a new one counts.
+        if self.strips.iter().all(Option::is_none) || self.strips_at.is_some_and(|t| t.elapsed() < Duration::from_secs(4)) {
+            return;
+        }
+        let Some((above, below)) = smooth_platform::taskbar::reserved(&self.m) else { return };
+        let lost = [(Edge::Top, above), (Edge::Bottom, below)].into_iter().any(|(e, free)| self.strips[e as usize].is_some() && free < (layout::strip(st, e) * self.scale).round() as i32);
+        if ask_again(&mut self.strip_tries, lost) {
+            self.strips = [None, None];
+            self.reserve(st, true);
+        }
     }
 
     /// Bring everything on this screen in line with the state.
@@ -1308,6 +1337,16 @@ fn plan_thumbs(list: &[(isize, Rect)], shown: bool, pending_at: Option<Instant>,
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn a_lost_strip_is_asked_for_a_few_times_only() {
+        let mut tries = 0;
+        assert!(!ask_again(&mut tries, false));
+        let asked = (0..600).filter(|_| ask_again(&mut tries, true)).count();
+        assert_eq!(asked, STRIP_TRIES as usize);
+        // It is back, so the next loss is a new one.
+        assert!(!ask_again(&mut tries, false));
+        assert!(ask_again(&mut tries, true));
+    }
     #[test]
     fn refreshes_do_not_starve_pending_window_previews() {
         let t0 = Instant::now();

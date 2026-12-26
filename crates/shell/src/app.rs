@@ -807,6 +807,10 @@ impl App {
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
+                // Explorer does not always say so when a strip is gone.
+                for s in &mut self.screens {
+                    s.check_strips(&self.st);
+                }
                 self.after(Tick::Look, self.pause());
             }
             Tick::Cover => taskbar::cover_again(),

@@ -97,8 +97,7 @@ impl App {
         // The dock from the lower half of the screen, the other one from the upper half.
         let e = if self.last.1 - s.m.y > s.m.h / 2 { Edge::Bottom } else { Edge::Top };
         let deep = if e == Edge::Bottom { s.m.y + s.m.h - self.last.1 } else { self.last.1 - s.m.y };
-        // While a bar is away, a panel in the middle of the screen hears the pointer too, and so its real place counts.
-        if deep > 3 || !self.at_edge(s, e) || s.side(e) == Side::Here || !s.has(e) || self.waiting(Tick::Reveal) || self.covered.contains(&s.m.id) {
+        if deep > 3 || self.waiting(Tick::Reveal) || !self.called(s, e) {
             return;
         }
         let x = s.point(self.last.0 - s.m.x, 0).0;

@@ -30,6 +30,7 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::time::{Duration, Instant};
 use windows::core::Result;
 use windows::Win32::System::WinRT::*;
+use windows::Win32::UI::Input::KeyboardAndMouse::{VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::*;
 
 /// Things that happen at a time.
@@ -660,8 +661,7 @@ impl App {
                 }
             }
             Tick::Reveal => {
-                let called = |s: &Overlay, e: Edge| s.side(e) != Side::Here && s.has(e) && self.at_edge(s, e);
-                let found = self.screens.iter().filter(|s| !self.covered.contains(&s.m.id)).find_map(|s| Some((s.m.id, *Edge::ALL.iter().find(|e| called(s, **e))?)));
+                let found = self.screens.iter().find_map(|s| Some((s.m.id, *Edge::ALL.iter().find(|e| self.called(s, **e))?)));
                 if found.is_some() {
                     self.revealed = found;
                     self.look_around();
@@ -1582,6 +1582,8 @@ impl App {
         if game != self.game {
             self.game = game;
             if game {
+                self.cancel(Tick::Reveal);
+                self.revealed = None;
                 self.close(false);
                 keys::stop();
             } else {
@@ -1594,7 +1596,7 @@ impl App {
         }
         if let Some((m, e)) = self.revealed {
             // Shown by the pointer at the edge; hidden again once the pointer is elsewhere.
-            let near = !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s, e));
+            let near = !self.game && !covered.contains(&m) && self.screens.iter().any(|s| s.m.id == m && self.near(s, e));
             let busy = self.shown.panel.is_some() || self.shown.menu.is_some() || !matches!(self.grab, crate::input::Grab::None);
             if !near && !busy {
                 self.revealed = None;
@@ -1609,7 +1611,7 @@ impl App {
     pub fn aside(&mut self) {
         for n in 0..self.bars().count() {
             let full = self.covered.contains(&self.screens[n].m.id);
-            self.screens[n].keep_off(full);
+            self.screens[n].keep_off(full || self.game);
             for e in Edge::ALL {
                 self.bar_aside(n, *e, full);
             }
@@ -1678,6 +1680,11 @@ impl App {
     }
     pub fn at_edge(&self, s: &Overlay, e: Edge) -> bool {
         self.depth(s, e).is_some_and(|d| (d as f32) <= (6.0 * s.scale).max(4.0))
+    }
+    /// Is the pointer calling a bar that is away? Not in a game, nor over what is full screen, nor while something is being dragged.
+    pub fn called(&self, s: &Overlay, e: Edge) -> bool {
+        let held = || util::down(VK_LBUTTON) || util::down(VK_RBUTTON);
+        s.side(e) != Side::Here && s.has(e) && !self.game && !self.covered.contains(&s.m.id) && self.at_edge(s, e) && !held()
     }
     fn near(&self, s: &Overlay, e: Edge) -> bool {
         self.depth(s, e).is_some_and(|d| (d as f32) < (crate::layout::strip(&self.st, e) + 34.0).max(80.0) * s.scale)
@@ -2356,6 +2363,11 @@ impl App {
     pub fn before(&self) -> isize {
         self.before
     }
+}
+
+/// Whether touching the screen edge should call back a hidden bar.
+pub(crate) fn can_edge_reveal(side: Side, waiting_reveal: bool, game: bool, covered: bool, at_edge: bool, button_held: bool) -> bool {
+    side != Side::Here && !waiting_reveal && !game && !covered && at_edge && !button_held
 }
 
 /// Start the interface and stay in it until the end.

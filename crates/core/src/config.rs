@@ -394,6 +394,8 @@ pub struct Bar {
     pub apps_on: AppsOn,
     pub magnify: bool,
     pub middle_click_closes: bool,
+    /// Pointing at the preview of a window shows the window itself, and at the desktop button the desktop.
+    pub peek: bool,
     pub labels: bool,
     pub disk: DiskShows,
     /// App ids. `None` until the first change: then the taskbar's own pins are used.
@@ -565,6 +567,7 @@ impl Default for Bar {
             apps_on: AppsOn::Everywhere,
             magnify: true,
             middle_click_closes: false,
+            peek: true,
             labels: true,
             disk: DiskShows::Free,
             pins: None,
@@ -1040,6 +1043,14 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.general.alt_tab_this_screen);
         assert!(saved.general.alt_tab);
+    }
+
+    #[test]
+    fn peeking_is_on_until_it_is_switched_off() {
+        let mut c = Config::parse("[bar]\nmagnify = false");
+        assert!(c.bar.peek);
+        c.bar.peek = false;
+        assert!(!Config::parse(&toml::to_string_pretty(&c).unwrap()).bar.peek);
     }
 
     #[test]

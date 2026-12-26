@@ -19,6 +19,7 @@ pub mod looks;
 pub mod lyrics;
 pub mod mic;
 pub mod night_light;
+pub mod peek;
 pub mod quickadd;
 pub mod release;
 pub mod removal;

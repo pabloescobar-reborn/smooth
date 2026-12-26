@@ -26,6 +26,7 @@ pub struct At {
 
 impl App {
     pub fn show_desktop(&mut self) {
+        self.peek(None);
         self.close(false);
         util::show_desktop();
     }
@@ -153,6 +154,7 @@ impl App {
                 }
             }
             Act::Window(h) => {
+                self.peek(None);
                 // Letting go of Alt must not choose another one afterwards.
                 self.end_switch(false);
                 self.close(false);

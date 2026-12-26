@@ -53,6 +53,8 @@ pub enum Tick {
     Tip,
     /// The pointer left a preview.
     Unhover,
+    /// The pointer has rested on a preview or on the desktop button: let the windows step aside.
+    Peek,
     /// Nothing has come of what was started.
     Passing,
     /// Has the Start menu of Windows made way for ours?
@@ -242,6 +244,8 @@ pub struct App {
     pub soft: bool,
     /// The window of the settings has the keyboard.
     pub at_desk: bool,
+    /// What the windows have stepped aside for.
+    pub peeked: Option<smooth_core::peek::Target>,
     /// Whose keyboard it was before a panel took it.
     pub before: isize,
     active: bool,
@@ -397,6 +401,7 @@ impl App {
             focus_name: String::new(),
             soft: false,
             at_desk: false,
+            peeked: None,
             before: 0,
             passing: None,
             claiming: None,
@@ -536,6 +541,10 @@ impl App {
 
     /// Repaint what changed and find out when something happens next.
     fn settle(&mut self) -> Option<Instant> {
+        // Whatever took the preview away (a click, a key, the window closing), the desktop comes back with it.
+        if self.peek_lost() {
+            self.peek(None);
+        }
         // A low battery that could not be mentioned: whatever ends the quiet wakes the loop, so nothing has
         // to watch for it. And the pill says one thing at a time.
         let free = self.st.toast.as_ref().is_none_or(|t| t.until <= Instant::now());
@@ -851,6 +860,7 @@ impl App {
             }
             Tick::Cover => taskbar::cover_again(),
             Tick::Tip => self.show_tip(),
+            Tick::Peek => self.peek_now(),
             Tick::Unhover => {
                 // On the way from the bar to what opened there, which has a gap in between.
                 let (x, y) = self.pointer();
@@ -2890,6 +2900,7 @@ impl App {
         self.quit = true;
     }
     fn leave(&mut self) {
+        self.peek(None);
         self.screen_time();
         self.save_now();
         audio::stop_listening();

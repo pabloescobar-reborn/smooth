@@ -19,6 +19,10 @@ previews that can be dragged to where the window should go, a program that wants
 screen. Each has its own size and can hide by itself, always or only while a window reaches it: touch the edge of the
 screen and it comes out from under the pointer, spreading to both sides.
 
+Rest the pointer on a window's preview to peek at it: the window itself shows where it is, and the others turn to glass until the
+pointer moves on. The *Show desktop* island (*Settings → Bar → Islands*) does the same for the desktop, and a click on it puts every window away
+or brings them back. Turn off *Settings → Bar → Apps → Peek at windows* if you would rather not look behind the windows by pointing.
+
 Hover over a player on the bar to play, pause or skip tracks from its window preview. Smooth shows the controls the
 player offers to Windows when it can match the app to a single media session. Turn off *Settings → Home panel → Music*
 to hide these controls.

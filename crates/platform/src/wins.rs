@@ -3,6 +3,7 @@ use crate::image::{self, Pixels};
 use crate::util::{file_stem, hwnd, id, process_path, reg_keys, reg_text, text};
 use crate::Post;
 use smooth_core::layout::land;
+use smooth_core::peek::Target;
 use smooth_core::{rect, Rect};
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -14,6 +15,7 @@ use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::Storage::EnhancedStorage::*;
 use windows::Win32::Storage::Packaging::Appx::GetApplicationUserModelId;
+use windows::Win32::System::LibraryLoader::{GetModuleHandleW, GetProcAddress};
 use windows::Win32::System::Registry::HKEY_CURRENT_USER;
 use windows::Win32::System::Threading::*;
 use windows::Win32::UI::Accessibility::*;
@@ -372,6 +374,24 @@ pub fn move_to(h: isize, l: &Landing) -> bool {
 }
 fn id_of(m: HMONITOR) -> isize {
     m.0 as isize
+}
+/// Show one thing as it is and turn the windows around it into outlines of glass, as the taskbar does while
+/// the pointer rests on a preview or on its far corner. `above` is the window of ours that stays in front.
+/// `None` ends it. Not in the documentation, but what the taskbar itself calls; without it nothing happens.
+pub fn peek(what: Option<Target>, above: isize) {
+    type Preview = unsafe extern "system" fn(BOOL, HWND, HWND, u32, *const RECT) -> HRESULT;
+    /// The kind of peek that is asked for from a preview.
+    const FROM_PREVIEW: u32 = 3;
+    unsafe {
+        let Some(f) = GetModuleHandleW(w!("dwmapi.dll")).ok().and_then(|m| GetProcAddress(m, PCSTR(113 as _))) else { return };
+        let f = std::mem::transmute::<unsafe extern "system" fn() -> isize, Preview>(f);
+        let _ = match what {
+            Some(Target::Window(h)) => f(true.into(), hwnd(h), hwnd(above), FROM_PREVIEW, std::ptr::null()),
+            // Ours shows nothing where there is no bar, so looking at it is looking at the desktop.
+            Some(Target::Desktop) => f(true.into(), hwnd(above), hwnd(above), FROM_PREVIEW, std::ptr::null()),
+            None => f(false.into(), HWND::default(), HWND::default(), FROM_PREVIEW, std::ptr::null()),
+        };
+    }
 }
 pub fn minimize(h: isize) {
     unsafe {

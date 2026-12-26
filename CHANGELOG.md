@@ -3,6 +3,26 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.9.0
+
+### New
+
+- A sign beside the Wi-Fi icon while an app uses the microphone or the camera. Point at it to see which app. A click on the microphone mutes all microphones.
+- A button in the quick settings mutes the microphones too.
+- Pages come from the side they are on: up and down in the settings, sideways in the quick settings. Panels settle sooner.
+- Previews of windows show sooner, with buttons to play, pause and skip for music apps.
+- API keys and secrets are left out of what you copied. You can change that in the settings, under Privacy.
+- Pop-ups can stay away while you present or use the full screen. Switch it on under Privacy.
+- A middle click can close an app. Switch it on under Bars.
+- Search finds apps by the name of their program, such as "cmd".
+
+### Fixed
+
+- Only apps that really use the microphone are shown.
+- Shortcuts with the Windows key get along with PowerToys.
+- Steam games are no longer listed twice.
+- Show desktop asks Explorer directly.
+
 ## 0.8.0
 
 Fixes and features that others offered to the original project, fitted to the two bars. Each keeps its author's name in the history.

@@ -672,3 +672,5 @@ Hide lyrics = Ukryj tekst piosenki
 Show on the bar = Pokaż na pasku
 Skip API keys and secrets = Pomijaj klucze API i sekrety
 Leaves tokens, private keys and secret values out of what you copy = Pomija tokeny, klucze prywatne i tajne wartości z historii schowka
+Hide pop-ups while presenting = Ukryj powiadomienia podczas prezentacji
+Keeps alerts, login codes and screenshots off the pill in full screen = Ukrywa powiadomienia, kody i zrzuty w pigułce na pełnym ekranie

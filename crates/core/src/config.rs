@@ -422,6 +422,8 @@ pub struct Alerts {
     pub shots: bool,
     /// Caps Lock and another sound output show in the pill for a moment.
     pub hints: bool,
+    /// Hide notifications, login codes and screenshots from the pill during presentations and full screen.
+    pub quiet_when_presenting: bool,
     pub muted: Vec<String>,
     /// At how many percent a battery is worth a word; 0 is never.
     pub battery_low: u8,
@@ -554,7 +556,7 @@ impl Default for SearchCfg {
 }
 impl Default for Alerts {
     fn default() -> Self {
-        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, hints: true, muted: vec![], battery_low: 20, battery_on: true, battery_full: true }
+        Self { do_not_disturb: false, in_pill: true, codes: true, seconds: 6, agents: Agents::Off, shots: true, hints: true, quiet_when_presenting: false, muted: vec![], battery_low: 20, battery_on: true, battery_full: true }
     }
 }
 impl Default for Games {
@@ -1098,5 +1100,12 @@ mod tests {
         assert!(c.feeds.skip_secrets);
         c.feeds.skip_secrets = false;
         assert!(!Config::parse(&toml::to_string_pretty(&c).unwrap()).feeds.skip_secrets);
+    }
+    #[test]
+    fn quiet_when_presenting_keeps_its_default_and_round_trips() {
+        let mut c = Config::parse("[alerts]\nin_pill = true\n");
+        assert!(!c.alerts.quiet_when_presenting);
+        c.alerts.quiet_when_presenting = true;
+        assert!(Config::parse(&toml::to_string_pretty(&c).unwrap()).alerts.quiet_when_presenting);
     }
 }

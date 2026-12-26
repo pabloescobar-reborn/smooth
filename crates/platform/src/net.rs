@@ -2,8 +2,9 @@
 use crate::pair::{self, Near};
 use crate::Post;
 use smooth_core::devices::Kind;
-use std::sync::mpsc::{channel, Sender};
-use std::time::Duration;
+use std::sync::mpsc::{channel, Receiver, RecvTimeoutError, Sender};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
 use windows::core::*;
 use windows::Devices::Bluetooth::*;
 use windows::Devices::Enumeration::*;
@@ -83,6 +84,7 @@ pub struct Net {
     pub wifi: Option<bool>,
     pub bluetooth: Option<bool>,
     pub networks: Vec<Wifi>,
+    pub scanning: bool,
     /// Windows wants the location permission before it lists networks.
     pub blocked: bool,
     /// The network that could not be joined last time.
@@ -104,8 +106,11 @@ pub struct Net {
 #[derive(Clone, Debug)]
 pub enum Cmd {
     Refresh,
-    /// Look around for networks and devices.
+    /// Look around for Wi-Fi networks.
     Scan,
+    Scanned(Instant),
+    /// List paired Bluetooth devices.
+    Devices,
     WifiPower(bool),
     BluetoothPower(bool),
     Connect(String, Option<String>),
@@ -221,6 +226,12 @@ impl Wlan {
             Ok(out)
         }
     }
+    fn read(&self, net: &mut Net) {
+        match self.list() {
+            Ok(l) => (net.networks, net.blocked) = (l, false),
+            Err(e) => net.blocked = e == ERROR_ACCESS_DENIED.0,
+        }
+    }
     /// Whether it was worth a try.
     fn connect(&self, ssid: &str, password: Option<&str>) -> bool {
         let list = self.list().unwrap_or_default();
@@ -310,6 +321,50 @@ impl Drop for Wlan {
         }
     }
 }
+
+// WlanScan returns before Windows has a new list. Keep the handle until the
+// answer, without holding up requests to join a network or switch Wi-Fi off.
+struct Scan {
+    // Dropped first: WlanCloseHandle waits for callbacks using `notice`.
+    wlan: Wlan,
+    notice: Arc<Notice>,
+}
+struct Notice {
+    interface: GUID,
+    until: Instant,
+    tx: Sender<Cmd>,
+}
+unsafe extern "system" fn scanned(data: *mut L2_NOTIFICATION_DATA, context: *mut std::ffi::c_void) {
+    let (Some(d), Some(n)) = (unsafe { data.as_ref() }, unsafe { context.cast::<Notice>().as_ref() }) else { return };
+    if d.NotificationSource != WLAN_NOTIFICATION_SOURCE_ACM || d.InterfaceGuid != n.interface {
+        return;
+    }
+    let code = WLAN_NOTIFICATION_ACM(d.NotificationCode as i32);
+    if code == wlan_notification_acm_scan_complete || code == wlan_notification_acm_scan_fail {
+        let _ = n.tx.send(Cmd::Scanned(n.until));
+    }
+}
+impl Scan {
+    fn start(wlan: Wlan, tx: Sender<Cmd>) -> Option<Self> {
+        let notice = Arc::new(Notice { interface: wlan.interface, until: Instant::now() + Duration::from_secs(4), tx });
+        let scan = Self { wlan, notice };
+        let w = &scan.wlan;
+        unsafe {
+            // If notifications are unavailable the deadline still gives us one fresh read.
+            WlanRegisterNotification(w.handle, WLAN_NOTIFICATION_SOURCE_ACM, false, Some(scanned), Some(Arc::as_ptr(&scan.notice).cast()), None, None);
+            (WlanScan(w.handle, &w.interface, None, None, None) == 0).then_some(scan)
+        }
+    }
+    fn next(rx: &Receiver<Cmd>, until: Option<Instant>) -> Option<Cmd> {
+        let Some(until) = until else { return rx.recv().ok() };
+        match rx.recv_timeout(until.saturating_duration_since(Instant::now())) {
+            Ok(c) => Some(c),
+            Err(RecvTimeoutError::Timeout) => Some(Cmd::Scanned(until)),
+            Err(RecvTimeoutError::Disconnected) => None,
+        }
+    }
+}
+
 /// What is between `<name>` and `</name>` the first time.
 fn tag(xml: &str, name: &str) -> Option<String> {
     let s = xml.split_once(&format!("<{name}>"))?.1.split_once(&format!("</{name}>"))?.0;
@@ -464,6 +519,7 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
             }
         }
         let mut net = Net::default();
+        let mut pending: Option<Scan> = None;
         let mut last = None;
         // The network somebody is looking at, and whether its password is to be seen.
         let mut look: Option<(String, bool)> = None;
@@ -474,9 +530,16 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
         let mut cmd = Cmd::Refresh;
         loop {
             let scan = matches!(cmd, Cmd::Scan | Cmd::Forget(_));
+            let devices = scan || matches!(cmd, Cmd::Devices);
             // They come by the dozen, and change nothing else.
             let small = matches!(cmd, Cmd::Found(_) | Cmd::Pin(..) | Cmd::Answer(_) | Cmd::SeekEnd(_));
             match cmd {
+                Cmd::Scanned(until) => {
+                    // An answer can arrive just after its timeout, even during another scan.
+                    if let Some(done) = pending.take_if(|s| s.notice.until == until) {
+                        done.wlan.read(&mut net);
+                    }
+                }
                 Cmd::WifiPower(on) => power(RadioKind::WiFi, on),
                 Cmd::BluetoothPower(on) => power(RadioKind::Bluetooth, on),
                 Cmd::Connect(ssid, pw) => {
@@ -624,14 +687,18 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
             status(&mut net);
             let on = |k| radio(k).map(|r| r.State().is_ok_and(|s| s == RadioState::On));
             (net.wifi, net.bluetooth) = (on(RadioKind::WiFi), on(RadioKind::Bluetooth));
-            if scan {
+            if net.wifi != Some(true) {
+                pending = None;
+            } else if scan {
                 if let Some(w) = Wlan::open() {
-                    unsafe { WlanScan(w.handle, &w.interface, None, None, None) };
-                    match w.list() {
-                        Ok(l) => (net.networks, net.blocked) = (l, false),
-                        Err(e) => net.blocked = e == ERROR_ACCESS_DENIED.0,
+                    w.read(&mut net);
+                    if !net.blocked && pending.is_none() {
+                        pending = Scan::start(w, own.clone());
                     }
                 }
+            }
+            net.scanning = pending.is_some();
+            if devices {
                 net.devices = if net.bluetooth == Some(true) { paired() } else { vec![] };
             }
             if net.bluetooth != Some(true) {
@@ -644,10 +711,8 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                 last = Some(net.clone());
                 post(net.clone());
             }
-            cmd = match rx.recv() {
-                Ok(c) => c,
-                Err(_) => break,
-            };
+            let Some(c) = Scan::next(&rx, pending.as_ref().map(|s| s.notice.until)) else { break };
+            cmd = c;
         }
     });
     tx
@@ -662,6 +727,34 @@ fn later(tx: &Sender<Cmd>, ms: u64, c: Cmd) {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    #[test]
+    fn read_again_only_when_our_adapter_finishes_scanning() {
+        let (tx, rx) = channel();
+        let n = Notice { interface: GUID::from_u128(1), until: Instant::now(), tx };
+        let notify = |interface, code: WLAN_NOTIFICATION_ACM| {
+            let mut data = L2_NOTIFICATION_DATA { NotificationSource: WLAN_NOTIFICATION_SOURCE_ACM, NotificationCode: code.0 as u32, InterfaceGuid: interface, ..Default::default() };
+            unsafe { scanned(&mut data, std::ptr::from_ref(&n).cast_mut().cast()) };
+        };
+        notify(GUID::from_u128(2), wlan_notification_acm_scan_complete);
+        notify(n.interface, wlan_notification_acm_connection_complete);
+        assert!(rx.try_recv().is_err());
+        for code in [wlan_notification_acm_scan_complete, wlan_notification_acm_scan_fail] {
+            notify(n.interface, code);
+            assert!(matches!(rx.try_recv(), Ok(Cmd::Scanned(t)) if t == n.until));
+        }
+    }
+
+    #[test]
+    fn a_missing_notification_leaves_other_requests_free_and_still_updates_the_list() {
+        let (tx, rx) = channel();
+        tx.send(Cmd::Disconnect).unwrap();
+        assert!(matches!(Scan::next(&rx, Some(Instant::now() + Duration::from_secs(4))), Some(Cmd::Disconnect)));
+        let until = Instant::now();
+        assert!(matches!(Scan::next(&rx, Some(until)), Some(Cmd::Scanned(t)) if t == until));
+    }
+
     #[test]
     #[ignore = "shows the network this computer is in, without its password"]
     fn where_we_are() {

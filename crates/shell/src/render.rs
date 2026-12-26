@@ -195,6 +195,10 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             st.in_use.camera.push(r"C:\Apps\Discord.exe".into());
             return Some(vec![]);
         }
+        "wifi" | "wifi-refreshing" => {
+            st.scanning = name == "wifi-refreshing";
+            What::Quick(Quick::Wifi)
+        }
         "quick-muted" => {
             st.sound.mic = Some(true);
             What::Quick(Quick::Main)
@@ -688,6 +692,7 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
         wireless: true,
         bars: 3,
         wifi: Some(true),
+        scanning: false,
         bluetooth: Some(true),
         networks: vec![wifi("Lighthouse", 90, true, true, true), wifi("Harbour Guest", 70, false, false, false), wifi("Library", 40, true, false, false)],
         blocked: false,

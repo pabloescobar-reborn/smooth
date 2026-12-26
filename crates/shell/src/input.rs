@@ -448,6 +448,10 @@ impl App {
         if self.soft && button == Button::Left && matches!(spot.act, Act::Field(_)) {
             self.keep_open(h);
         }
+        // Back from another window to one of ours that stayed open.
+        if slot == Slot::Sheet && matches!(self.panel(), Some(What::Settings(_) | What::Welcome(_))) && wins::foreground() != h {
+            self.keep_open(h);
+        }
         win::capture(Some(h));
         self.grab = match (&spot.act, button) {
             (Act::Slide(s), Button::Left) => {
@@ -1344,6 +1348,10 @@ impl App {
         self.soft = false;
         self.cancel(Tick::Unhover);
         if !self.run.hands_off {
+            let front = wins::foreground();
+            if !self.screens.iter().any(|s| s.input == front) {
+                self.before = front;
+            }
             win::focus(h);
         }
     }

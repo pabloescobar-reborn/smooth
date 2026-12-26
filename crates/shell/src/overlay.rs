@@ -451,6 +451,11 @@ impl Overlay {
             g.pop_in((shape.rect.cx(), shape.rect.y), motion.popover())
         }
     }
+    /// Whether a place on the desktop is in the gap between a panel and what it opened from.
+    pub fn between(&self, p: &Panel, x: i32, y: i32) -> bool {
+        let (x, y) = self.point(x - self.m.x, y - self.m.y);
+        self.pop.as_ref().is_some_and(|s| gap(s.rect, p.from).contains(x, y))
+    }
     /// Whether a point is on that glass.
     pub fn on_base(&self, x: f32, y: f32) -> bool {
         self.side(Edge::Top) == Side::Here && self.base.is_some_and(|b| b.seen.contains(x, y))
@@ -1197,9 +1202,24 @@ fn icon_rect(r: Rect, scale: f32, x: i32, y: i32) -> Option<[i16; 4]> {
     (rect[0] < rect[2] && rect[1] < rect[3]).then_some(rect)
 }
 
+/// What is between a panel and the place it opened from, above or below it.
+fn gap(panel: Rect, from: Rect) -> Rect {
+    let (x, right) = (panel.x.min(from.x), panel.right().max(from.right()));
+    let (y, bottom) = if panel.y < from.y { (panel.bottom(), from.y) } else { (from.bottom(), panel.y) };
+    rect(x, y, right - x, (bottom - y).max(0.0))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_gap_is_between_the_bar_and_its_panel() {
+        let panel = |y| rect(100.0, y, 300.0, 200.0);
+        // Above the dock, below the top bar, and one that touches.
+        assert_eq!(gap(panel(800.0), rect(220.0, 1020.0, 40.0, 40.0)), rect(100.0, 1000.0, 300.0, 20.0));
+        assert_eq!(gap(panel(60.0), rect(380.0, 8.0, 40.0, 40.0)), rect(100.0, 48.0, 320.0, 12.0));
+        assert_eq!(gap(panel(800.0), rect(220.0, 990.0, 40.0, 40.0)).h, 0.0);
+    }
     #[test]
     fn minimize_to_the_icon_in_desktop_pixels() {
         let icon = rect(300.0, 20.0, 24.0, 24.0);

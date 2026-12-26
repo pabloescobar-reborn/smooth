@@ -656,7 +656,12 @@ impl App {
             Tick::Cover => taskbar::cover(),
             Tick::Tip => self.show_tip(),
             Tick::Unhover => {
-                if self.soft {
+                // On the way from the bar to what opened there, which has a gap in between.
+                let (x, y) = self.pointer();
+                let on_the_way = || self.shown.panel.as_ref().is_some_and(|p| self.screen(p.monitor).is_some_and(|s| s.between(p, x, y)));
+                if self.soft && on_the_way() {
+                    self.after(Tick::Unhover, 150);
+                } else if self.soft {
                     self.close(false);
                 }
             }

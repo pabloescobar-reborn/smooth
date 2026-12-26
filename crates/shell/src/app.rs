@@ -193,7 +193,7 @@ pub struct App {
     /// The window of the settings has the keyboard.
     pub at_desk: bool,
     /// Whose keyboard it was before a panel took it.
-    before: isize,
+    pub before: isize,
     active: bool,
     passing: Option<Passing>,
     /// While ours takes the place of the Start menu of Windows: how often the keyboard was asked for, and for how many
@@ -793,10 +793,11 @@ impl App {
                     }
                     return;
                 }
-                // Clicking anywhere else closes what is open.
-                if !on && !self.soft && self.shown.panel.is_some() && !matches!(self.panel(), Some(What::Switcher | What::Welcome(_))) {
+                // Clicking anywhere else closes what is open. If it is on another screen, the keyboard has only gone there.
+                let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
+                if !on && !self.soft && here(&self.shown.panel) && !matches!(self.panel(), Some(What::Switcher | What::Welcome(_))) {
                     self.close(false);
-                } else if !on {
+                } else if !on && here(&self.shown.menu) {
                     self.close_menu();
                 }
             }

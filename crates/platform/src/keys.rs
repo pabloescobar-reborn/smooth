@@ -99,6 +99,8 @@ pub fn since_snip() -> Option<u64> {
 #[derive(Debug)]
 struct Machine {
     win: bool,
+    /// By a finger, not by a program.
+    by_hand: bool,
     /// Windows itself has seen a Win key held during this press.
     win_async: bool,
     /// Hardware timestamp when `win` became true.
@@ -116,7 +118,7 @@ struct Machine {
 }
 impl Default for Machine {
     fn default() -> Self {
-        Self { win: false, win_async: false, win_at: 0, used: false, kept: false, alt: false, shift: false, alt_kept: false, down: [false; 256], eaten: [false; 256] }
+        Self { win: false, by_hand: false, win_async: false, win_at: 0, used: false, kept: false, alt: false, shift: false, alt_kept: false, down: [false; 256], eaten: [false; 256] }
     }
 }
 #[derive(Debug, PartialEq, Default)]
@@ -174,10 +176,17 @@ impl Machine {
     /// A release has to go where the press went. If Windows saw one and not the other, the key
     /// would stay down for every program.
     fn step(&mut self, vk: u16, down: bool, on: &On, now: u32, injected: bool) -> Verdict {
-        if injected && matches!(VIRTUAL_KEY(vk), VK_LWIN | VK_RWIN) {
-            return Verdict::default();
-        }
         let i = vk as usize & 255;
+        if matches!(VIRTUAL_KEY(vk), VK_LWIN | VK_RWIN) {
+            // Whoever keeps Win back for a moment sends it again while the finger is still on it. Without a finger on it,
+            // it is a press like any other: from a remote desktop, or the button of a mouse.
+            if injected && (self.win && self.by_hand || !down && !self.down[i]) {
+                return Verdict::default();
+            }
+            if down && !self.win {
+                self.by_hand = !injected;
+            }
+        }
         let was = std::mem::replace(&mut self.down[i], down);
         let mut out = self.decide(vk, down, was, on, now);
         if !down {
@@ -549,6 +558,21 @@ mod tests {
         assert_eq!(m.step(LWIN, true, &ALL, 200, true), Verdict::default());
         assert_eq!(m.step(V, false, &ALL, 300, false), Verdict { swallow: true, mask: false, key: None });
         assert_eq!(m.step(LWIN, false, &ALL, 360, false), Verdict { swallow: false, mask: true, key: None });
+    }
+    #[test]
+    fn a_win_key_sent_by_a_program() {
+        let mut m = Machine::default();
+        let mut sent = |vk, down| m.step(vk, down, &ALL, 0, true);
+        assert_eq!(sent(LWIN, true), Verdict::default());
+        assert_eq!(sent(LWIN, false), Verdict { swallow: false, mask: true, key: Some(Key::Win) });
+        sent(LWIN, true);
+        assert_eq!(sent(0x56, true), Verdict { swallow: true, mask: false, key: Some(Key::Clips) });
+        sent(0x56, false);
+        assert_eq!(sent(LWIN, false), Verdict { swallow: false, mask: true, key: None });
+        // The next one is by hand again, and only the finger ends it.
+        assert_eq!(m.step(LWIN, true, &ALL, 0, false), Verdict::default());
+        assert_eq!(m.step(LWIN, false, &ALL, 0, true), Verdict::default());
+        assert_eq!(m.step(LWIN, false, &ALL, 0, false).key, Some(Key::Win));
     }
     #[test]
     fn stray_win_release_does_not_open_start() {

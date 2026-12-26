@@ -613,3 +613,5 @@ Text copied = Skopiowano tekst
 No text in this picture = Na tym obrazie nie ma tekstu
 Windows could not read this picture = Windows nie mógł odczytać tego obrazu
 Hibernate = Hibernuj
+Small changes = Drobne zmiany
+Caps Lock and another sound output show for a moment = Caps Lock i inne wyjście dźwięku pokazują się na chwilę

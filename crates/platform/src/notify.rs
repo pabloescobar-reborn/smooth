@@ -36,6 +36,8 @@ pub enum Event {
 #[derive(Clone, Copy, Debug)]
 pub enum Cmd {
     Look,
+    /// Whether anybody can see the screen. If not, there is no hurry.
+    Seen(bool),
     Remove(u32),
     Clear,
 }
@@ -134,12 +136,14 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
         let mut seen: Option<HashSet<u32>> = None;
         // The ones the user removed or cleared, kept out until Windows stops listing them.
         let mut gone: HashSet<u32> = HashSet::new();
+        // Still to be done, if the look right after it fails.
+        let (mut cleared, mut forced) = (false, false);
         let mut looks = Looks::default();
+        let mut pause = Duration::from_millis(1500);
         loop {
             // The change event only works for packaged apps, so look every now and then. Every notification
             // there is costs several calls into another process, so ask first whether anything was written.
-            let (mut cleared, mut forced) = (false, false);
-            match rx.recv_timeout(Duration::from_millis(1500)) {
+            match rx.recv_timeout(pause) {
                 Ok(Cmd::Remove(id)) => {
                     let _ = l.RemoveNotification(id);
                     gone.insert(id);
@@ -148,11 +152,11 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 }
                 Ok(Cmd::Clear) => {
                     let _ = l.ClearNotifications();
-                    cleared = true;
-                    forced = true;
+                    (cleared, forced) = (true, true);
                     looks.again();
                 }
                 Ok(Cmd::Look) => looks.again(),
+                Ok(Cmd::Seen(on)) => pause = Duration::from_millis(if on { 1500 } else { 30_000 }),
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(_) => break,
             }
@@ -170,6 +174,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
             };
             let ids: Vec<u32> = (&list).into_iter().filter_map(|n| n.Id().ok()).collect();
             still_gone(&mut gone, &ids, cleared);
+            cleared = false;
             if !forced && seen.is_some() && ids.len() == looked.len() && ids.iter().all(|i| looked.contains(i)) {
                 continue;
             }
@@ -190,6 +195,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
                 looks.again();
                 vec![]
             };
+            forced = false;
             now.retain(|n| !n.title.is_empty() || !n.body.is_empty());
             // Leave out the ones the user got rid of, so a closed panel stays cleared.
             now.retain(|n| !gone.contains(&n.id));

@@ -147,7 +147,7 @@ impl App {
             }
             Act::Window(h) => {
                 // Letting go of Alt must not choose another one afterwards.
-                self.end_switch();
+                self.end_switch(false);
                 self.close(false);
                 wins::activate(h);
             }

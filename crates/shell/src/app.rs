@@ -792,8 +792,7 @@ impl App {
             Tick::Haul => self.haul(),
             Tick::Look => {
                 self.look_around();
-                // Nobody sees the bars while the screen is off.
-                self.after(Tick::Look, if self.visible { 2000 } else { 20_000 });
+                self.after(Tick::Look, self.pause());
             }
             Tick::Cover => taskbar::cover_again(),
             Tick::Tip => self.show_tip(),
@@ -903,7 +902,7 @@ impl App {
                     self.agents_at = now;
                     jobs::agents(&self.link);
                 }
-                self.after(Tick::Agents, 2000);
+                self.after(Tick::Agents, self.pause());
             }
             Tick::Agents => {
                 (self.agents_at, self.st.agents) = (None, None);
@@ -1032,8 +1031,12 @@ impl App {
                 self.screen_time();
                 self.visible = on;
                 self.dirty |= topic::CLOCK;
+                self.to.notes(notify::Cmd::Seen(on));
                 if on {
                     self.after(Tick::Look, 0);
+                    if self.st.cfg.alerts.agents != Agents::Off {
+                        self.after(Tick::Agents, 0);
+                    }
                     self.after(Tick::Limits, 1000);
                 }
             }
@@ -1077,6 +1080,8 @@ impl App {
 
     fn shell(&mut self, code: u32, h: isize) {
         const ACTIVATED: [u32; 2] = [4, 0x8004];
+        /// The title or the icon of a window is another one.
+        const REDRAW: u32 = 6;
         const FLASH: u32 = 0x8006;
         if code == FLASH && self.pass_to(h) {
             return;
@@ -1099,9 +1104,19 @@ impl App {
                 }
             }
         }
-        // Some programs change their title many times a second.
-        const REDRAW: u32 = 6;
-        self.after(Tick::Windows, if code == REDRAW { 400 } else { 40 });
+        // Some programs count in their title, many times a second. A window that is not known yet cannot wait: it may have
+        // had no title until now.
+        let only_words = code == REDRAW && self.st.owner.contains_key(&h);
+        self.after(Tick::Windows, if only_words { 500 } else { 40 });
+    }
+    /// How long until the next look at something that does not say when it changes. While nobody can see the screen that
+    /// is seldom, but not never.
+    fn pause(&self) -> u64 {
+        if self.visible {
+            2000
+        } else {
+            30_000
+        }
     }
     /// The Start menu of Windows lies above everything and keeps the keyboard until it is closed. While it does that,
     /// the keyboard can be had; once a program that runs as administrator has it back, no longer.
@@ -2666,6 +2681,7 @@ impl App {
         }
         if now.reads_notifications() != self.to.notes.is_some() {
             self.to.notes = now.reads_notifications().then(|| notify::start(self.link.post(Msg::Notes)));
+            self.to.notes(notify::Cmd::Seen(self.visible));
             self.st.notes.clear();
             self.st.notes_denied = false;
         }

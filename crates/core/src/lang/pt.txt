@@ -560,3 +560,4 @@ km/h = km/h
 10 s = 10 s
 20 s = 20 s
 Auto = Auto
+Live window switcher; type to filter, Del or Ctrl+W closes = Alternador de janelas ao vivo; digite para filtrar, Del ou Ctrl+W fecha

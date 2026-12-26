@@ -556,3 +556,4 @@ km/h = км/ч
 10 s = 10 с
 20 s = 20 с
 Auto = Авто
+Live window switcher; type to filter, Del or Ctrl+W closes = Превью окон: ввод для фильтрации, Del или Ctrl+W для закрытия

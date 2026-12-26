@@ -558,3 +558,4 @@ km/h = km/h
 10 s = 10초
 20 s = 20초
 Auto = 자동
+Live window switcher; type to filter, Del or Ctrl+W closes = 실시간 창 전환기에서 입력해 목록을 좁히고 Del 또는 Ctrl+W 키로 창을 닫습니다.

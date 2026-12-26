@@ -1262,6 +1262,7 @@ impl App {
                 }
                 self.choose(if back { -1 } else { 1 });
             }
+            Key::Native(k, shift) => self.native(VIRTUAL_KEY(k), shift),
             Key::SwitchKey(k) => self.switch_key(VIRTUAL_KEY(k)),
             Key::SwitchDone => {
                 let to = self.st.switch.get(self.st.selected).copied();
@@ -1271,6 +1272,30 @@ impl App {
                 }
             }
         }
+    }
+    /// What Windows does with Win and a letter. Only asked for when Windows did not get to see the keys.
+    fn native(&mut self, k: VIRTUAL_KEY, shift: bool) {
+        // Parts of Explorer that have a number instead of a name.
+        const RUN: &str = "shell:::{2559a1f3-21d7-11d4-bdaf-00c04f60b9f0}";
+        const DESKTOP: &str = "shell:::{3080f90d-d7ad-11d9-bd95-0000947b0257}";
+        const WINDOWS: &str = "shell:::{3080f90e-d7ad-11d9-bd95-0000947b0257}";
+        let (program, part) = match k {
+            VK_L => return util::session::lock(),
+            VK_UP | VK_DOWN => return wins::resize(wins::foreground(), k == VK_UP),
+            VK_S if shift => ("ms-screenclip:", ""),
+            VK_G => ("ms-gamebar:", ""),
+            VK_I => ("ms-settings:", ""),
+            VK_P => ("DisplaySwitch.exe", ""),
+            VK_E => ("explorer.exe", ""),
+            VK_R => ("explorer.exe", RUN),
+            VK_D | VK_M => ("explorer.exe", DESKTOP),
+            VK_TAB => ("explorer.exe", WINDOWS),
+            _ => return,
+        };
+        self.close(false);
+        util::thread("open", move || {
+            util::run(program, part, false);
+        });
     }
     fn choose(&mut self, by: isize) {
         let n = self.st.switch.len();

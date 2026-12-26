@@ -204,7 +204,7 @@ pub fn activate(h: isize) {
         // Windows refuses this for programs that run as administrator, but lets us switch to them,
         // which brings them back as well.
         if IsIconic(w).as_bool() && !ShowWindowAsync(w, SW_RESTORE).as_bool() {
-            crate::util::earn_foreground();
+            crate::util::foreground(w);
             SwitchToThisWindow(w, true);
         }
     }
@@ -212,11 +212,8 @@ pub fn activate(h: isize) {
 }
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
-    crate::util::earn_foreground();
-    unsafe {
-        // Bring its open dialog, if there is one.
-        let _ = SetForegroundWindow(GetLastActivePopup(hwnd(h)));
-    }
+    // Bring its open dialog, if there is one.
+    crate::util::foreground(unsafe { GetLastActivePopup(hwnd(h)) });
 }
 
 /// Whether two processes are parts of one program: the same, or a helper in a folder below it, as Steam has for its menus.
@@ -328,6 +325,21 @@ pub fn minimize(h: isize) {
         // A program that runs as administrator does not take this from us, but it does take the command of its own menu.
         if !ShowWindowAsync(hwnd(h), SW_MINIMIZE).as_bool() {
             let _ = PostMessageW(Some(hwnd(h)), WM_SYSCOMMAND, WPARAM(SC_MINIMIZE as usize), LPARAM(0));
+        }
+    }
+}
+/// Win+Up and Win+Down, for a window that has the buttons for it.
+pub fn resize(h: isize, up: bool) {
+    unsafe {
+        let w = hwnd(h);
+        let style = GetWindowLongW(w, GWL_STYLE) as u32;
+        let (needs, to) = match (up, IsZoomed(w).as_bool()) {
+            (true, _) => (WS_MAXIMIZEBOX, SW_MAXIMIZE),
+            (false, true) => (WS_MAXIMIZEBOX, SW_RESTORE),
+            (false, false) => (WS_MINIMIZEBOX, SW_MINIMIZE),
+        };
+        if style & needs.0 != 0 {
+            let _ = ShowWindowAsync(w, to);
         }
     }
 }

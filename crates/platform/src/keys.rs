@@ -34,8 +34,8 @@ pub enum Key {
     VolumeUp,
     VolumeDown,
     Mute,
-    /// Caps Lock was pressed and is on from now, or off.
-    Caps(bool),
+    /// A shortcut that belongs to Windows, but Windows did not get to see it. With Shift?
+    Native(u16, bool),
 }
 
 /// Handle standalone Win while leaving Win combinations to Windows.
@@ -121,13 +121,29 @@ struct Machine {
     alt: bool,
     shift: bool,
     alt_kept: bool,
+    /// Windows does not know that Win is down, see `On::deaf`.
+    hidden: bool,
     down: [bool; 256],
     /// Keys whose press never got to Windows.
     eaten: [bool; 256],
 }
 impl Default for Machine {
     fn default() -> Self {
-        Self { win: false, by_hand: false, win_async: false, win_at: 0, used: false, kept: false, with: false, alt: false, shift: false, alt_kept: false, down: [false; 256], eaten: [false; 256] }
+        Self {
+            win: false,
+            by_hand: false,
+            win_async: false,
+            win_at: 0,
+            used: false,
+            kept: false,
+            with: false,
+            alt: false,
+            shift: false,
+            alt_kept: false,
+            hidden: false,
+            down: [false; 256],
+            eaten: [false; 256],
+        }
     }
 }
 #[derive(Debug, PartialEq, Default)]
@@ -146,6 +162,9 @@ struct On {
     clips: bool,
     notes: bool,
     switching: bool,
+    /// Windows refuses the keys we would slip in. Some games see to that, even while they are minimised. Then the only
+    /// way to keep its Start menu closed is not to tell it about Win at all.
+    deaf: bool,
 }
 
 /// The modifiers as Windows sees them.
@@ -167,7 +186,14 @@ impl Machine {
             // These change with this very event.
             return;
         }
-        if self.win && !win {
+        if self.win && !win && self.hidden {
+            // Windows is no help here. Long after the last key it was let go of where we could not see it.
+            if now.wrapping_sub(self.win_at) >= 5000 {
+                (self.win, self.used, self.hidden) = (false, true, false);
+                self.down[VK_LWIN.0 as usize] = false;
+                self.down[VK_RWIN.0 as usize] = false;
+            }
+        } else if self.win && !win {
             if h.win {
                 self.win_async = true;
             } else if self.win_async || self.used || now.wrapping_sub(self.win_at) >= 2000 {
@@ -219,6 +245,11 @@ impl Machine {
                     if !was && !self.win {
                         let with = self.alt || self.shift || self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize];
                         (self.win, self.win_async, self.used, self.with, self.kept, self.win_at) = (true, false, false, with, false, now);
+                        self.hidden = on.deaf && (on.win || on.win_only);
+                    }
+                    if self.hidden {
+                        self.win_at = now;
+                        out.swallow = true;
                     }
                 } else if !self.down[VK_LWIN.0 as usize] && !self.down[VK_RWIN.0 as usize] {
                     self.win_async = false;
@@ -307,8 +338,24 @@ impl Machine {
             if down {
                 self.used = true;
             }
+            if self.hidden {
+                self.win_at = now;
+                let alone = !self.alt && !self.down[VK_LCONTROL.0 as usize] && !self.down[VK_RCONTROL.0 as usize];
+                if alone && native(v, self.shift) {
+                    return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Native(vk, self.shift)) };
+                }
+            }
         }
         out
+    }
+}
+
+/// The shortcuts of Windows that the shell can carry out by itself.
+fn native(v: VIRTUAL_KEY, shift: bool) -> bool {
+    if shift {
+        v == VK_S
+    } else {
+        matches!(v, VK_D | VK_E | VK_G | VK_I | VK_L | VK_M | VK_P | VK_R | VK_TAB | VK_UP | VK_DOWN)
     }
 }
 
@@ -318,11 +365,10 @@ thread_local! {
 
 const OURS: usize = 0x534d_4f4f;
 
-fn mask_key() {
+/// False if Windows did not take it.
+fn mask_key() -> bool {
     const NOTHING: VIRTUAL_KEY = VIRTUAL_KEY(0xE8);
-    unsafe {
-        SendInput(&[press(NOTHING, false), press(NOTHING, true)], size_of::<INPUT>() as i32);
-    }
+    unsafe { SendInput(&[press(NOTHING, false), press(NOTHING, true)], size_of::<INPUT>() as i32) == 2 }
 }
 
 fn press(v: VIRTUAL_KEY, up: bool) -> INPUT {
@@ -360,6 +406,8 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                     clips: CLIPS.load(Relaxed),
                     notes: NOTES.load(Relaxed),
                     switching: SWITCHING.load(Relaxed),
+                    // Tried out before it matters: once Windows has seen Win it is too late.
+                    deaf: down && matches!(VIRTUAL_KEY(k.vkCode as u16), VK_LWIN | VK_RWIN) && !mask_key(),
                 };
                 let v = STATE.with_borrow_mut(|(m, post)| {
                     let held = |v: VIRTUAL_KEY| GetAsyncKeyState(v.0 as i32) < 0;
@@ -382,6 +430,9 @@ unsafe extern "system" fn hook(code: i32, w: WPARAM, l: LPARAM) -> LRESULT {
                         }
                     }
                     let v = m.step(k.vkCode as u16, down, &on, k.time, injected);
+                    if v.key == Some(Key::Native(VK_S.0, true)) {
+                        SNIP.store(GetTickCount64(), Relaxed);
+                    }
                     // First of all: what the key does may bring a program forward that runs as administrator, and with
                     // that in front Windows takes no keys from us.
                     // The same for what we keep: the release of the Windows key may go unseen then.
@@ -474,7 +525,7 @@ pub fn stop() {
 #[cfg(test)]
 mod tests {
     use super::*;
-    const ALL: On = On { win_only: false, win: true, alt_tab: true, volume: true, clips: true, notes: true, switching: false };
+    const ALL: On = On { win_only: false, win: true, alt_tab: true, volume: true, clips: true, notes: true, switching: false, deaf: false };
     fn run(m: &mut Machine, on: &On, keys: &[(u16, bool)]) -> Vec<Verdict> {
         keys.iter().map(|k| m.step(k.0, k.1, on, 0, false)).collect()
     }
@@ -497,7 +548,7 @@ mod tests {
     }
     #[test]
     fn game_mode_keeps_win_combinations_native() {
-        let on = On { win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, switching: false };
+        let on = On { win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, switching: false, deaf: false };
         for win in [LWIN, VK_RWIN.0] {
             let press = [(win, true), (win, false)];
             assert_eq!(run(&mut Machine::default(), &on, &press)[1], Verdict { swallow: false, mask: true, key: Some(Key::Win) });
@@ -510,9 +561,43 @@ mod tests {
         assert!(run(&mut Machine::default(), &on, &keys).iter().all(|v| *v == Verdict::default()));
     }
     #[test]
+    fn when_windows_takes_no_keys_from_us() {
+        for on in [On { deaf: true, ..ALL }, On { deaf: true, win_only: true, win: false, clips: false, notes: false, ..ALL }] {
+            // On its own: Windows hears nothing of it, so it cannot open its Start either.
+            let v = run(&mut Machine::default(), &on, &[(LWIN, true), (LWIN, true), (LWIN, false)]);
+            assert!(v.iter().all(|v| v.swallow));
+            assert_eq!((v[0].key, v[1].key, v[2].key), (None, None, Some(Key::Win)));
+            // What Windows would do with it is left to the shell, and what nobody can do goes to the game.
+            let v = run(&mut Machine::default(), &on, &[(LWIN, true), (VK_E.0, true), (VK_E.0, false), (VK_W.0, true), (VK_W.0, false), (LWIN, false), (VK_E.0, true)]);
+            assert_eq!((v[1].key, v[1].swallow, v[2].swallow), (Some(Key::Native(VK_E.0, false)), true, true));
+            assert!(v[3..5].iter().all(|v| *v == Verdict::default()));
+            assert_eq!((v[5].swallow, v[5].key), (true, None), "Start must not open afterwards");
+            assert_eq!(v[6], Verdict::default());
+        }
+        let v = run(&mut Machine::default(), &On { deaf: true, ..ALL }, &[(LWIN, true), (0x33, true), (0x33, false), (LWIN, false)]);
+        assert_eq!((v[1].key, v[3].key), (Some(Key::App(2, false)), None));
+        // Win left to Windows stays with Windows, whatever becomes of our keys.
+        let v = run(&mut Machine::default(), &On { deaf: true, win: false, ..ALL }, &[(LWIN, true), (LWIN, false)]);
+        assert!(v.iter().all(|v| !v.swallow && v.key.is_none()));
+        // Several while it is held, although Windows says that it is not.
+        let mut m = Machine::default();
+        let on = On { deaf: true, ..ALL };
+        let none = Held { win: false, alt: false, shift: false, ctrl: false };
+        let mut at = |vk: u16, down: bool, now: u32| {
+            m.agree(vk, none, now);
+            m.step(vk, down, &on, now, false)
+        };
+        at(LWIN, true, 0);
+        for t in [1000, 3000, 6000] {
+            assert_eq!(at(VK_UP.0, true, t).key, Some(Key::Native(VK_UP.0, false)));
+            at(VK_UP.0, false, t + 50);
+        }
+        assert_eq!(at(VK_E.0, true, 20_000), Verdict::default(), "nobody holds it for that long");
+    }
+    #[test]
     fn game_switcher_works_with_or_without_start() {
         for win_only in [false, true] {
-            let on = On { win_only, win: false, alt_tab: true, volume: false, clips: false, notes: false, switching: false };
+            let on = On { win_only, win: false, alt_tab: true, volume: false, clips: false, notes: false, switching: false, deaf: false };
             let mut m = Machine::default();
             let start = run(&mut m, &on, &[(ALT, true), (TAB, true)]);
             assert_eq!(start[1], Verdict { swallow: true, mask: false, key: Some(Key::Switch(false)) });

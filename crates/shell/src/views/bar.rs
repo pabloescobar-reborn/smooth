@@ -174,6 +174,8 @@ fn draw_natural(ui: &mut Ui, i: Island) {
             Island::Ai if st.cfg.ai.detail == Detail::Rings => Some(s.detail.clone()),
             Island::Batteries if !st.devices.is_empty() => Some(s.detail.clone()),
             Island::ShowDesktop => Some(s.label.clone()),
+            Island::Quick => Some(status(st)),
+            Island::Clock => Some(smooth_core::i18n::long_date(Date::of(st.now))),
             _ => None,
         };
     }
@@ -384,6 +386,14 @@ pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     } else {
         g::BATTERY[i.min(10)]
     }
+}
+
+/// What the icons for network, sound and battery stand for, in words.
+fn status(st: &State) -> String {
+    let net = if st.net.name.is_empty() { tr("Not connected") } else { &st.net.name };
+    let sound = if st.sound.muted { tr("Muted").to_string() } else { format!("{} {}", tr("Volume"), percent(st.sound.volume)) };
+    let battery = st.battery.as_ref().map(super::quick::battery);
+    [Some(net.to_string()), Some(sound), battery].into_iter().flatten().collect::<Vec<_>>().join(" · ")
 }
 
 fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
@@ -1104,6 +1114,20 @@ pub fn code(ui: &mut Ui) {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn the_status_says_what_its_icons_mean() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = crate::state::State::new(Default::default(), look);
+        st.sound.volume = 0.4;
+        st.battery = None;
+        assert_eq!(super::status(&st), "Not connected · Volume 40%");
+        st.net.name = "Home".into();
+        st.battery = Some(smooth_platform::power::Battery { percent: 78, charging: false, plugged: false, saver: false, minutes: Some(120) });
+        assert_eq!(super::status(&st), format!("Home · Volume 40% · {}", super::super::quick::battery(&st.battery.unwrap())));
+        st.sound.muted = true;
+        st.battery = Some(smooth_platform::power::Battery { percent: 78, charging: true, plugged: true, saver: false, minutes: None });
+        assert_eq!(super::status(&st), "Home · Muted · Charging");
+    }
     #[test]
     fn show_desktop_is_a_button_without_a_panel() {
         use super::*;

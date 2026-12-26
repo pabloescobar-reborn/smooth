@@ -3,6 +3,29 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## Next
+
+Fixes from the original project, by the people who wrote them there.
+
+### Fixed
+
+- Apps that are installed or removed show up in Start and search at once.
+- Overlays that let clicks through no longer hide the bar, and it comes back over maximized windows without a title bar.
+- Full-screen games that do not come from Steam are recognised.
+- The bar stays below the menus of tray icons that are on it.
+- Each profile of Chrome or Brave that is pinned keeps its own icon and windows.
+- A click on a notification opens what it is about, and never minimises the app.
+- Alt+Tab ignores a pointer that only happens to rest there.
+- Calendar: events of other time zones, daily events on some weekdays, and events with a length instead of an end.
+- "timer 1.5h" runs for an hour and a half.
+- Brightness: the right slider for each screen, laptops with another main screen, and screens that show HDR.
+- Search finds files on all disks that Windows keeps an index of.
+- A screenshot flies into the pill only once, and the colour preview stays while a colour is picked.
+- Another page of the settings changes only the list, and the light under the pointer fills the whole row of a switch.
+- Programs that show progress on their taskbar button no longer crash at their start.
+- Two updates in a row no longer end with "Access is denied".
+- Windows 10: icons are no longer empty boxes, and the glass shows the wallpaper.
+
 ## 0.6.0
 
 ### New

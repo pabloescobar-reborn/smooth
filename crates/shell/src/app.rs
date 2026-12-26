@@ -496,6 +496,12 @@ impl App {
             }
         }
     }
+    /// Is that the menu of the program whose icon was clicked last? Its windows are on the bar, its menu is not.
+    fn guest_in_front(&self) -> bool {
+        let Some((_, pid)) = self.guest else { return false };
+        let front = wins::foreground();
+        front != 0 && !self.is_bar(front) && !self.st.owner.contains_key(&wins::root_owner(front)) && wins::kin(pid, wins::pid(util::hwnd(front)))
+    }
     /// The menu of a program in the background has the keyboard while ours stays open next to it.
     fn lent(&mut self) {
         let Some((pid, since)) = self.lent else { return };
@@ -875,8 +881,8 @@ impl App {
         }
         if ACTIVATED.contains(&code) {
             self.activated();
-            // It must not end up above a menu that is open next to it.
-            if self.lent.is_none() {
+            // It must not end up above a menu that is open next to it, whether its icon is in a panel or on the bar.
+            if self.lent.is_none() && !self.guest_in_front() {
                 for s in &self.screens {
                     s.raise();
                 }
@@ -1574,7 +1580,8 @@ impl App {
         let shot = panel && self.panel() == Some(&What::Shot);
         // Nor does the pill, while it is pointed at.
         let pointed = pill && s.side(e) == Side::Pill && matches!(self.hover, Some((w, Slot::Bar(Island::Pill), _)) if w == s.input);
-        let side = Side::of(Scene { away, revealed: self.revealed == Some((id, e)), used: panel && !shot || menu, middle: middle || cargo || picker, news: pill && (pointed || shot || self.news(full)) });
+        let side =
+            Side::of(Scene { away, revealed: self.revealed == Some((id, e)), used: panel && !shot || menu, middle: middle || cargo || picker, news: pill && (pointed || shot || self.news(full)) });
         if s.side(e) != side {
             let from = self.along(&self.screens[n]);
             self.screens[n].step_aside(&self.st, self.motion, e, side, from);

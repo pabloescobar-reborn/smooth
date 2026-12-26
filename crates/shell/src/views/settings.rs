@@ -347,6 +347,7 @@ fn rows(l: &mut List, p: Page) {
             l.toggle(tr("Middle-click to close an app"), tr("Closes all its windows instead of opening a new one"), cfg.bar.middle_click_closes, |c| c.bar.middle_click_closes ^= true);
             l.toggle(tr("Peek at windows"), tr("Point at a preview to see its window, or at the desktop button to see the desktop"), cfg.bar.peek, |c| c.bar.peek ^= true);
             l.toggle(tr("Magnify icons"), "", cfg.bar.magnify, |c| c.bar.magnify ^= true);
+            l.toggle(tr("Show Recycle Bin"), tr("Adds a Recycle Bin button at the end of the apps island"), cfg.bar.recycle_bin, |c| c.bar.recycle_bin ^= true);
             l.toggle(tr("Show names while pointing"), "", cfg.bar.labels, |c| c.bar.labels ^= true);
             for id in &cfg.bar.hidden_apps {
                 let k = id.clone();

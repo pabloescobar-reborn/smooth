@@ -1525,6 +1525,7 @@ impl App {
             Some((x, y)) => {
                 self.at_the_edge(n);
                 let (x, y) = self.screens[n].point(x, y);
+                self.lean(self.over_bin(n, x, y));
                 let on_pill = matches!(self.screens[n].hit(x, y), Some((Slot::Bar(Island::Pill), _)));
                 if on_pill && self.shown.panel.is_none() && self.st.cfg.home.stash {
                     (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
@@ -1542,9 +1543,34 @@ impl App {
             None => {
                 self.point(n, None);
                 self.hold(None);
+                self.lean(false);
                 self.after(Tick::Unhover, 350);
             }
         }
+    }
+    /// Whether the Recycle Bin on the bar is at this point.
+    fn over_bin(&self, n: usize, x: f32, y: f32) -> bool {
+        let spot = self.screens[n].hit(x, y).and_then(|(s, p)| self.screens[n].spot(s, p?));
+        spot.is_some_and(|(s, _)| matches!(&s.act, Act::Url(u) if u == crate::views::bar::RECYCLE_BIN))
+    }
+    /// It tilts open while something is held over it.
+    fn lean(&mut self, on: bool) {
+        if on != self.recycle_hovered {
+            self.recycle_hovered = on;
+            self.poke("sys:recycle", Poke::HoverOpen(on));
+        }
+    }
+    fn recycle(&mut self, files: Vec<String>) {
+        self.recycle_gulped_at = Some(Instant::now());
+        self.poke("sys:recycle", Poke::Gulp);
+        let link = self.link.clone();
+        util::thread("recycle", move || {
+            let count = files.len();
+            if util::recycle_files(&files) {
+                link.send(crate::jobs::Msg::Recycled(count));
+            }
+        });
+        self.after(Tick::Unhover, 400);
     }
     /// The app or the window at a point, for something dragged there from another program.
     fn takes(&self, n: usize, x: f32, y: f32) -> Option<Under> {
@@ -1587,8 +1613,13 @@ impl App {
         use smooth_core::stash::StashKind;
         // Nobody says that it has left when it was dropped.
         self.hold(None);
+        self.lean(false);
         if let Some(n) = self.index(h) {
             let (x, y) = self.screens[n].point(x, y);
+            if !files.is_empty() && self.over_bin(n, x, y) {
+                self.point(n, None);
+                return self.recycle(files);
+            }
             let under = self.takes(n, x, y);
             self.point(n, None);
             if let Some(Under::App(id)) = under.filter(|_| !files.is_empty()) {

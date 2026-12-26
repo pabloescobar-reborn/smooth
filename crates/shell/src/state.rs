@@ -79,6 +79,7 @@ pub enum Menu {
     File(String),
     Bar,
     Power,
+    RecycleBin,
     /// The languages to choose from.
     Language,
     Stash(u64),
@@ -211,6 +212,7 @@ pub enum Act {
     EndTask(String),
     EndProcess(u32),
     Window(isize),
+    EmptyRecycleBin,
     CloseWindow(isize),
     Media(os::media::Cmd),
     /// Copy the words in a picture.

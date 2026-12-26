@@ -125,10 +125,11 @@ fn dock(st: &State, sh: &Shared, ctx: &mut Ctx, w: f32) -> Items {
     let mid = place(anchor(st));
     // The apps take what the others leave.
     let n = st.tasks_on(ctx.monitor).len();
+    let extras = bar::recycle_bin_width(st);
     loop {
         let others: f32 = items.iter().filter(|i| i.kind != Island::Apps).map(|i| i.w + GAP).sum();
         let k = bar::rel(st, Island::Apps);
-        let (least, room) = ((10.0 + bar::SLOT) * k, w - MARGIN * 2.0 - others);
+        let (least, room) = ((10.0 + bar::SLOT + extras) * k, w - MARGIN * 2.0 - others);
         ctx.apps = fit_apps(n, bar::SLOT * k, least, room);
         if ctx.apps >= n.min(4) && room >= least {
             break;

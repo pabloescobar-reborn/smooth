@@ -393,6 +393,8 @@ pub struct Bar {
     /// Only with a bar on every screen.
     pub apps_on: AppsOn,
     pub magnify: bool,
+    /// Show a Recycle Bin button at the end of the Apps island.
+    pub recycle_bin: bool,
     pub middle_click_closes: bool,
     /// Pointing at the preview of a window shows the window itself, and at the desktop button the desktop.
     pub peek: bool,
@@ -566,6 +568,7 @@ impl Default for Bar {
             all_screens: true,
             apps_on: AppsOn::Everywhere,
             magnify: true,
+            recycle_bin: false,
             middle_click_closes: false,
             peek: true,
             labels: true,

@@ -101,6 +101,10 @@ pub enum Msg {
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.
     Picked(Option<(Color, i32, i32, bool)>),
+    /// Item count in the Windows Recycle Bin changed.
+    RecycleBin(i64),
+    /// So many files that were dropped on it are in it.
+    Recycled(usize),
 }
 
 /// A way back to the interface's thread, which it wakes up.

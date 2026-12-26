@@ -306,6 +306,11 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    /// Last known Recycle Bin item count and animation state.
+    recycle_count: Option<i64>,
+    bin_watched: bool,
+    pub recycle_hovered: bool,
+    pub recycle_gulped_at: Option<Instant>,
     quit: bool,
 }
 
@@ -437,6 +442,10 @@ impl App {
             apps_again: vec![],
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
+            recycle_count: None,
+            bin_watched: false,
+            recycle_hovered: false,
+            recycle_gulped_at: None,
             quit: false,
         };
         a.tidy();
@@ -677,6 +686,11 @@ impl App {
     /// Start and stop whatever costs something, depending on what is on show.
     fn demand(&mut self) {
         let bar = self.visible && !self.game;
+        // Once is enough: it sleeps until something is thrown away.
+        if self.st.cfg.bar.recycle_bin && !self.bin_watched && !self.run.hands_off {
+            self.bin_watched = true;
+            util::watch_recycle_bin(self.link.post(Msg::RecycleBin));
+        }
         let widget = match self.shown.panel.as_ref().map(|p| &p.what) {
             Some(What::Widget(i)) => Some(*i),
             _ => None,
@@ -1635,6 +1649,27 @@ impl App {
                 c.bar.icons.insert(id.clone(), path.clone());
             }),
             Msg::Picked(p) => self.picked(p),
+            Msg::Recycled(n) => self.say(tr("Moved to Recycle Bin"), &n.to_string()),
+            Msg::RecycleBin(count) => {
+                // The first one only says how it is.
+                let Some(prev) = self.recycle_count.replace(count) else { return };
+                if (prev == 0) != (count == 0) {
+                    self.st.icons.borrow_mut().remove("::{645FF040-5081-101B-9F08-00AA002F954E}");
+                    self.dirty |= topic::ICONS | topic::APPS;
+                }
+                if self.st.cfg.bar.recycle_bin {
+                    let recently_gulped = self.recycle_gulped_at.is_some_and(|t| t.elapsed() < Duration::from_millis(1200));
+                    if count > prev && !recently_gulped {
+                        self.recycle_gulped_at = Some(Instant::now());
+                        self.poke("sys:recycle", Poke::Gulp);
+                        for s in &self.screens {
+                            s.land(Island::Apps, self.motion);
+                        }
+                    } else if count == 0 && prev > 0 {
+                        self.poke("sys:recycle", Poke::Dip);
+                    }
+                }
+            }
         }
     }
 

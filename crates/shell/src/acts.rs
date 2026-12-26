@@ -320,6 +320,9 @@ impl App {
                 }
                 self.dirty |= topic::NET;
             }
+            Act::Airplane(on) => {
+                let _ = self.to.net.send(net::Cmd::Airplane(on));
+            }
             Act::Bluetooth(on) => {
                 self.st.net.bluetooth = Some(on);
                 let _ = self.to.net.send(net::Cmd::BluetoothPower(on));

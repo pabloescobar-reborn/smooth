@@ -626,6 +626,7 @@ fn about_tile(st: &State, t: Tile) -> (char, &'static str, Option<bool>, Act) {
             let on = st.net.hotspot.as_ref().map(|h| h.on);
             (g::HOTSPOT, tr("Hotspot"), on, on.map_or_else(|| url(smooth_platform::net::HOTSPOT_SETTINGS), |on| Act::Hotspot(!on)))
         }
+        Tile::Airplane => (g::AIRPLANE, tr("Airplane mode"), st.net.airplane, st.net.airplane.map_or_else(|| url(smooth_platform::net::AIRPLANE_SETTINGS), |on| Act::Airplane(!on))),
         Tile::Vpn => (g::VPN, "VPN", None, url("ms-settings:network-vpn")),
         Tile::Display => (g::SCREEN, tr("Display"), None, url("ms-settings:display")),
         Tile::Keyboard => (g::KEYBOARD, tr("Keyboard"), None, url("osk.exe")),

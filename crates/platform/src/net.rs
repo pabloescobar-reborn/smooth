@@ -84,6 +84,8 @@ pub struct Net {
     /// `None`: this computer has no such radio.
     pub wifi: Option<bool>,
     pub bluetooth: Option<bool>,
+    /// None when the Windows radio manager cannot report the system state.
+    pub airplane: Option<bool>,
     pub networks: Vec<Wifi>,
     pub scanning: bool,
     /// Windows wants the location permission before it lists networks.
@@ -115,6 +117,7 @@ pub enum Cmd {
     Hotspot(bool),
     WifiPower(bool),
     BluetoothPower(bool),
+    Airplane(bool),
     Connect(String, Option<String>),
     /// See whether joining this network has worked, and whether to forget it if not; so many looks are left.
     Check(String, bool, u8),
@@ -141,6 +144,58 @@ pub enum Cmd {
     Answer(bool),
     Paired(String, bool),
     ForgetDevice(String),
+}
+
+pub const AIRPLANE_SETTINGS: &str = "ms-settings:network-airplanemode";
+
+// Windows remembers radio exceptions in airplane mode. Let the system radio manager
+// apply them. Its COM interface is undocumented, so keep Settings as a fallback.
+mod airplane {
+    use windows::core::*;
+    use windows::Win32::System::Com::{CoCreateInstance, CLSCTX_ALL};
+
+    const MANAGER: GUID = GUID::from_u128(0x581333f6_28db_41be_bc7a_ff201f12f3f6);
+
+    #[interface("db3afbfb-08e6-46c6-aa70-bf9a34c30ab7")]
+    unsafe trait IRadioManager: IUnknown {
+        fn unused_3(&self) -> HRESULT;
+        fn unused_4(&self) -> HRESULT;
+        fn get_system_radio_state(&self, enabled: *mut i32, policy: *mut i32, reason: *mut i32) -> HRESULT;
+        fn set_system_radio_state(&self, enabled: i32) -> HRESULT;
+    }
+
+    fn manager() -> Result<IRadioManager> {
+        unsafe { CoCreateInstance(&MANAGER, None, CLSCTX_ALL) }
+    }
+
+    pub fn read() -> Option<bool> {
+        let (mut enabled, mut policy, mut reason) = (-1, 0, 0);
+        let hr = unsafe { manager().ok()?.get_system_radio_state(&mut enabled, &mut policy, &mut reason) };
+        if hr.is_err() {
+            return None;
+        }
+        from_radio_state(enabled)
+    }
+
+    fn from_radio_state(enabled: i32) -> Option<bool> {
+        match enabled {
+            0 => Some(true),
+            1 => Some(false),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn airplane_mode_inverts_the_system_radio_state() {
+        assert_eq!(from_radio_state(0), Some(true));
+        assert_eq!(from_radio_state(1), Some(false));
+        assert_eq!(from_radio_state(-1), None);
+        assert_eq!(from_radio_state(2), None);
+    }
+
+    pub fn set(on: bool) -> Result<()> {
+        unsafe { manager()?.set_system_radio_state(i32::from(!on)).ok() }
+    }
 }
 
 fn radio(kind: RadioKind) -> Option<Radio> {
@@ -636,6 +691,14 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
                         done.wlan.read(&mut net);
                     }
                 }
+                Cmd::Airplane(on) => {
+                    if airplane::set(on).is_err() {
+                        crate::util::open(AIRPLANE_SETTINGS);
+                    } else {
+                        // Transitions can finish after the call without a Wi-Fi or Bluetooth event.
+                        later(&own, 1000, Cmd::Refresh);
+                    }
+                }
                 Cmd::WifiPower(on) => power(RadioKind::WiFi, on),
                 Cmd::BluetoothPower(on) => power(RadioKind::Bluetooth, on),
                 Cmd::Hotspot(on) => {
@@ -791,6 +854,7 @@ pub fn start(post: Post<Net>) -> Sender<Cmd> {
             (net.wifi, net.bluetooth) = (on(RadioKind::WiFi), on(RadioKind::Bluetooth));
             if refresh_hotspot {
                 net.hotspot = hotspot::read();
+                net.airplane = airplane::read();
             }
             if net.wifi != Some(true) {
                 pending = None;

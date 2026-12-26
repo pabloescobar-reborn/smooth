@@ -99,6 +99,7 @@ choice!(
         Clipboard,
         Wallpaper,
         Hotspot,
+        Airplane,
         Vpn,
         Display,
         Keyboard,

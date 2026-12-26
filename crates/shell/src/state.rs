@@ -250,6 +250,7 @@ pub enum Act {
     Wifi(bool),
     Bluetooth(bool),
     NightLight,
+    Airplane(bool),
     Connect(String, bool),
     Disconnect,
     Forget(String),

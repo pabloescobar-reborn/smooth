@@ -47,12 +47,16 @@ pub fn parse(text: &str, today: Date, page: Date) -> Option<Entry> {
     let mut day = None;
     let mut minutes = None;
     let mut words: Vec<&str> = Vec::new();
+    // "12.50" may be a price. It is a time next to a day or after "at", so until then it stays a word: its place, and the time.
+    let mut maybe: Option<(usize, i64)> = None;
+    let mut after_day = false;
     let toks: Vec<&str> = text.split_whitespace().collect();
     let mut i = 0;
     while i < toks.len() {
         let raw = toks[i];
         let low = raw.trim_matches([',', ';']).to_lowercase();
         i += 1;
+        let beside_day = std::mem::take(&mut after_day);
         if minutes.is_none() {
             // "3 pm"
             if let Some(next) = toks.get(i).map(|t| t.to_lowercase()).filter(|t| t == "pm" || t == "am") {
@@ -64,6 +68,11 @@ pub fn parse(text: &str, today: Date, page: Date) -> Option<Entry> {
                 }
             }
             if let Some(m) = time(&low) {
+                if low.contains('.') && !low.ends_with('m') && !beside_day && !words.last().is_some_and(|w| ["at", "o", "@"].contains(&w.to_lowercase().as_str())) {
+                    maybe = Some((words.len(), m));
+                    words.push(raw);
+                    continue;
+                }
                 minutes = Some(m);
                 drop_joiner(&mut words);
                 continue;
@@ -81,6 +90,11 @@ pub fn parse(text: &str, today: Date, page: Date) -> Option<Entry> {
             };
             if hit.is_some() {
                 day = hit;
+                after_day = true;
+                if let Some((_, m)) = maybe.filter(|m| minutes.is_none() && m.0 + 1 == words.len()) {
+                    minutes = Some(m);
+                    words.pop();
+                }
                 drop_joiner(&mut words);
                 continue;
             }
@@ -179,6 +193,22 @@ mod tests {
         assert_eq!(p("Lunch tomorrow"), Some(("Lunch".into(), t.add(1))));
         // Only the first day counts, also when it is today.
         assert_eq!(p("Today read the Monday report"), Some(("read the Monday report".into(), t)));
+    }
+    #[test]
+    fn a_price_is_not_a_time() {
+        let t = Date::new(2026, 12, 24); // Thursday
+        let p = |s: &str| parse(s, t, t).map(|e| (e.title, e.day, e.minutes)).unwrap();
+        assert_eq!(p("Pay 12.50"), ("Pay 12.50".into(), t, None));
+        assert_eq!(p("Pay 12.50 on Friday"), ("Pay 12.50".into(), t.add(1), None));
+        assert_eq!(p("Pay 12.50 at 15:00"), ("Pay 12.50".into(), t, Some(900)));
+        assert_eq!(p("Spend it on 12.50"), ("Spend it on 12.50".into(), t, None));
+        assert_eq!(p("Obiad o 12.30"), ("Obiad".into(), t, Some(750)));
+        assert_eq!(p("Lunch at 12.30"), ("Lunch".into(), t, Some(750)));
+        assert_eq!(p("Lunch tomorrow at 12.30"), ("Lunch".into(), t.add(1), Some(750)));
+        assert_eq!(p("Lunch tomorrow 12.30"), ("Lunch".into(), t.add(1), Some(750)));
+        assert_eq!(p("Lunch 12.30 tomorrow"), ("Lunch".into(), t.add(1), Some(750)));
+        assert_eq!(p("Lunch 3.30pm"), ("Lunch".into(), t, Some(930)));
+        assert_eq!(p("Lunch 3.30 pm"), ("Lunch".into(), t, Some(930)));
     }
     #[test]
     fn durations() {

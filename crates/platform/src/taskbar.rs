@@ -48,6 +48,12 @@ pub fn await_explorer(time: Duration) {
     }
 }
 
+/// What Explorer does when the end of its bar is clicked. The number is not documented.
+pub fn toggle_desktop() -> bool {
+    const SHOW_DESKTOP: usize = 407;
+    explorer_bars().first().is_some_and(|h| unsafe { PostMessageW(Some(*h), WM_COMMAND, WPARAM(SHOW_DESKTOP), LPARAM(0)).is_ok() })
+}
+
 fn data(h: HWND) -> APPBARDATA {
     APPBARDATA { cbSize: size_of::<APPBARDATA>() as u32, hWnd: h, ..Default::default() }
 }

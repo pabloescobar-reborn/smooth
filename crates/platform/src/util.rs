@@ -258,6 +258,10 @@ pub fn run(target: &str, args: &str, admin: bool) -> bool {
 /// Put all windows away to show the desktop, or bring them back, as Win+D does.
 pub fn show_desktop() {
     use windows::Win32::UI::Shell::{IShellDispatch4, Shell};
+    // Explorer's own bar is asked first: the way through the shell may find our stand-in for that bar instead.
+    if crate::taskbar::toggle_desktop() {
+        return;
+    }
     thread("desktop", || unsafe {
         if let Ok(s) = CoCreateInstance::<_, IShellDispatch4>(&Shell, None, CLSCTX_INPROC_SERVER) {
             let _ = s.ToggleDesktop();

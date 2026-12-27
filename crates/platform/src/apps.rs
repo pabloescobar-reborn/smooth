@@ -451,6 +451,16 @@ pub fn opens_files(id: &str) -> bool {
 }
 /// Open files with an app. `exe` is what its windows belong to, for an app that Windows has no entry for.
 pub fn open_with(id: &str, exe: &str, files: &[String]) -> bool {
+    use smooth_core::tasks::{is_terminal, terminal_arguments};
+    let target = |id: &str| item(id).ok().and_then(|i| i.cast::<IShellItem2>().ok()).map(|i| prop(&i, &PKEY_Link_TargetParsingPath)).unwrap_or_default();
+    if let Some(first) = files.first().filter(|_| is_terminal(id) || is_terminal(exe) || is_terminal(&target(id))) {
+        let place = terminal_arguments(first, Path::new(first).is_dir());
+        if id.contains('!') {
+            return packaged(id, &[], &place).is_ok();
+        }
+        let program = [id.to_string(), target(id), exe.to_string()].into_iter().find(|p| p.contains(":\\"));
+        return program.is_some_and(|p| crate::util::run(&p, &place, false));
+    }
     let args = |own: &str| smooth_core::tasks::arguments(own, files);
     // A program, or a shortcut, which adds its own arguments by itself.
     if id.contains(":\\") {

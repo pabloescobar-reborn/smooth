@@ -73,6 +73,17 @@ pub fn remove_switch_window(all: &mut Vec<isize>, visible: &mut Vec<isize>, sele
     true
 }
 
+/// Whether this id or file is Windows Terminal, which takes a path on its command line as a program to run.
+pub fn is_terminal(name: &str) -> bool {
+    let name = name.to_lowercase();
+    name.contains("windowsterminal") || name.ends_with("\\wt.exe")
+}
+/// The arguments that open Windows Terminal in a folder, for the folder itself or a file in it.
+pub fn terminal_arguments(path: &str, folder: bool) -> String {
+    let at = if folder { path } else { path.rfind('\\').map_or(path, |i| &path[..=i]) };
+    format!("-d {}", arguments("", &[at.to_string()]))
+}
+
 /// The arguments that make a program open files: its own come first, then every path in quotes.
 pub fn arguments(own: &str, files: &[String]) -> String {
     let quoted = files.iter().map(|f| {
@@ -389,6 +400,13 @@ mod tests {
         let now = [t("a", &[3]), t("b", &[1, 4]), t("c", &[]), t("d", &[5]), t("e", &[])];
         assert_eq!(opened(&before, &now).map(|t| t.id.as_str()).collect::<String>(), "ad");
         assert_eq!(opened(&now, &now).count(), 0);
+    }
+    #[test]
+    fn a_terminal_opens_the_folder_and_runs_nothing() {
+        assert!(is_terminal("Microsoft.WindowsTerminal_8wekyb3d8bbwe!App") && is_terminal(r"C:\Program Files\WindowsTerminal\WindowsTerminal.exe"));
+        assert!(!is_terminal(r"C:\Apps\newt.exe") && !is_terminal(""));
+        assert_eq!(terminal_arguments(r"C:\a b\run.exe", false), r#"-d "C:\a b\\""#);
+        assert_eq!(terminal_arguments(r"C:\a b", true), r#"-d "C:\a b""#);
     }
     #[test]
     fn files_are_handed_over_in_quotes() {

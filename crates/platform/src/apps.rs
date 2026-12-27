@@ -306,7 +306,7 @@ pub fn preview(path: &str, px: i32) -> Option<Pixels> {
 }
 /// Open a file the way "Open with" does, in the program whose name has `part` in it. Newer versions of the Snipping
 /// Tool take files in no other way.
-fn open_with(path: &str, part: &str) -> bool {
+fn hand_to(path: &str, part: &str) -> bool {
     let (path, part) = (path.to_string(), part.to_string());
     // The handlers refuse to work on a thread that shares its objects with others.
     let own = std::thread::spawn(move || unsafe {
@@ -347,7 +347,7 @@ pub fn draw_on(path: &str) -> bool {
             m.ActivateForFile(w!("Microsoft.ScreenSketch_8wekyb3d8bbwe!App"), &one, w!("open"))
         };
         // `ActivateForFile` comes second: with some versions it reports success and nothing opens.
-        open_with(path, "screensketch") || snip().is_ok() || crate::util::edit(path)
+        hand_to(path, "screensketch") || snip().is_ok() || crate::util::edit(path)
     }
 }
 /// What a program that sends notifications calls itself; empty if nobody knows.

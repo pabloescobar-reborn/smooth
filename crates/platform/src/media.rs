@@ -152,6 +152,20 @@ impl Drop for Transport {
     }
 }
 
+/// Windows also announces a refresh when only the current player changes. Keep each
+/// transport's key and event subscription for the same COM session, even after a reorder.
+/// A replacement from the same app must get a fresh key so stale clicks cannot reach it.
+fn refresh_transports<S: Eq, T>(transports: &mut Vec<T>, sessions: &[S], session: impl Fn(&T) -> &S, mut connect: impl FnMut(&S) -> Option<T>) {
+    let mut previous = std::mem::take(transports);
+    *transports = sessions
+        .iter()
+        .filter_map(|s| match previous.iter().position(|t| session(t) == s) {
+            Some(i) => Some(previous.swap_remove(i)),
+            None => connect(s),
+        })
+        .collect();
+}
+
 const TICKS: f64 = 1e7;
 
 fn cover(r: &IRandomAccessStreamReference) -> Option<Pixels> {
@@ -243,21 +257,22 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         let mut song = (String::new(), String::new(), None);
         let mut last: Option<Track> = None;
         let mut cmd = Cmd::Sessions;
-        let mut transports = Vec::new();
+        let mut transports = Vec::<Transport>::new();
         let mut players = Vec::new();
         let mut sequence = 0;
         let mut all: Vec<Session> = vec![];
         loop {
             if cmd == Cmd::Sessions {
                 all = m.GetSessions().map(|v| v.into_iter().collect()).unwrap_or_default();
-                // A stale preview click must never control a replacement session.
-                transports = all
-                    .iter()
-                    .filter_map(|s| {
+                refresh_transports(
+                    &mut transports,
+                    &all,
+                    |t| &t.session,
+                    |s| {
                         sequence += 1;
                         Transport::new(sequence, s.clone(), &own).ok()
-                    })
-                    .collect();
+                    },
+                );
             }
             if let Cmd::Preview(key, button) = cmd {
                 if let Some(p) = transports.iter().find(|p| p.key == key) {
@@ -327,4 +342,34 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
         }
     });
     tx
+}
+
+#[test]
+fn refresh_keeps_transport_keys_only_for_surviving_sessions() {
+    // A fake session is (app, instance). Two instances of Spotify have different identities.
+    type Id = (&'static str, u32);
+    let spotify = ("Spotify", 1);
+    let other = ("Other", 1);
+    let replacement = ("Spotify", 2);
+    let mut transports = vec![(spotify, 1), (other, 2)];
+    let mut sequence = 2;
+    let mut refresh = |transports: &mut Vec<(Id, u64)>, sessions: &[Id]| {
+        refresh_transports(
+            transports,
+            sessions,
+            |t| &t.0,
+            |s| {
+                sequence += 1;
+                Some((*s, sequence))
+            },
+        );
+    };
+    refresh(&mut transports, &[other, spotify]);
+    assert_eq!(transports, [(other, 2), (spotify, 1)]);
+    refresh(&mut transports, &[replacement, other]);
+    assert_eq!(transports, [(replacement, 3), (other, 2)]);
+    refresh(&mut transports, &[]);
+    assert!(transports.is_empty());
+    refresh(&mut transports, &[replacement]);
+    assert_eq!(transports, [(replacement, 4)]);
 }

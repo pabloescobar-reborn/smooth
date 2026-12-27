@@ -81,7 +81,41 @@ fn once(v: Vec<(App, String)>) -> Vec<(App, String)> {
     out
 }
 
-/// Everything in the Start menu's app list.
+/// Many games put a shortcut on the desktop and none into the Start menu. Links to the web stay out, and so does what
+/// is known already: Steam games come from Steam.
+fn on_desktop(known: &[(App, bool)]) -> Vec<(App, bool)> {
+    let files = [&FOLDERID_Desktop, &FOLDERID_PublicDesktop].into_iter().filter_map(known_dir).flat_map(std::fs::read_dir).flatten().flatten();
+    let found = files.filter_map(|f| {
+        let path = f.path();
+        let id = path.to_string_lossy().into_owned();
+        let app = App { name: path.file_stem()?.to_string_lossy().into_owned(), ..Default::default() };
+        if id.to_lowercase().ends_with(".url") {
+            let link = String::from_utf8_lossy(&std::fs::read(&path).ok()?).lines().find_map(|l| l.strip_prefix("URL=").map(str::to_lowercase))?;
+            let game = link.contains("://") && !["http", "file:", "steam:"].iter().any(|s| link.starts_with(s));
+            return game.then_some((App { id, ..app }, false));
+        }
+        if !id.to_lowercase().ends_with(".lnk") {
+            return None;
+        }
+        let i = item(&id).ok()?.cast::<IShellItem2>().ok()?;
+        let target = prop(&i, &PKEY_Link_TargetParsingPath);
+        (target.to_lowercase().ends_with(".exe") && Path::new(&target).is_file()).then(|| (App { id, target, ..app }, !prop(&i, &PKEY_Link_Arguments).is_empty()))
+    });
+    new_ones(known, found.collect())
+}
+/// Without those that go by the name of a known app, or only start the program of one.
+fn new_ones(known: &[(App, bool)], found: Vec<(App, bool)>) -> Vec<(App, bool)> {
+    let same = |a: &str, b: &str| !a.is_empty() && a.to_lowercase() == b.to_lowercase();
+    let mut out: Vec<(App, bool)> = vec![];
+    for (a, args) in found {
+        if !known.iter().chain(&out).any(|(k, _)| same(&a.name, &k.name) || !args && same(&a.target, &k.target)) {
+            out.push((a, args));
+        }
+    }
+    out
+}
+
+/// Everything in the Start menu's app list, and the programs on the desktop.
 pub fn installed() -> Vec<App> {
     let read = || -> Result<Vec<(App, String)>> {
         unsafe {
@@ -109,7 +143,9 @@ pub fn installed() -> Vec<App> {
             Ok(out)
         }
     };
-    let mut v = own_targets(once(read().unwrap_or_default()).into_iter().map(|(a, args)| (a, !args.is_empty())).collect());
+    let mut v = once(read().unwrap_or_default()).into_iter().map(|(a, args)| (a, !args.is_empty())).collect::<Vec<_>>();
+    v.extend(on_desktop(&v));
+    let mut v = own_targets(v);
     // Manuals and web links next to programs only get in the way.
     v.retain(|a| {
         let t = a.target.to_lowercase();
@@ -626,7 +662,7 @@ pub fn watch(post: Post<()>) {
                 sources.extend(Source::dir(&dir, true));
             }
         }
-        for dir in steam_dirs() {
+        for dir in steam_dirs().into_iter().chain([&FOLDERID_Desktop, &FOLDERID_PublicDesktop].into_iter().filter_map(known_dir)) {
             sources.extend(Source::dir(&dir, false));
         }
         const PACKAGES: &str = r"Software\Classes\Local Settings\Software\Microsoft\Windows\CurrentVersion\AppModel\Repository\Packages";
@@ -663,6 +699,21 @@ mod tests {
         ]);
         assert_eq!(v.iter().map(|a| a.shared).collect::<Vec<_>>(), [true, true, false, false, false, false, false]);
         assert_eq!(v[0].target, launcher, "it can still be shown in its folder");
+    }
+    #[test]
+    fn the_desktop_adds_only_what_is_new() {
+        let a = |n: &str, t: &str, args| (App { id: n.into(), name: n.into(), target: t.into(), ..Default::default() }, args);
+        let known = [a("Launcher", r"D:\L\Launcher.exe", false), a("Mail", "", false)];
+        let found = vec![
+            a("Play the game", r"D:\G\Game.exe", false),
+            a("Start it", r"d:\l\launcher.exe", false),
+            a("mail", r"C:\M\m.exe", false),
+            a("Another profile", r"D:\L\Launcher.exe", true),
+            a("The game again", r"D:\G\Game.exe", false),
+            a("A link", "", false),
+        ];
+        let names: Vec<_> = new_ones(&known, found).into_iter().map(|a| a.0.name).collect();
+        assert_eq!(names, ["Play the game", "Another profile", "A link"]);
     }
     #[test]
     fn programs_with_and_without_an_icon() {

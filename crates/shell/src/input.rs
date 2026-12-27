@@ -1490,7 +1490,7 @@ impl App {
     }
     /// The app or the window at a point, for something dragged there from another program.
     fn takes(&self, n: usize, x: f32, y: f32) -> Option<Under> {
-        let (slot, place) = self.screens[n].hit(&self.st, x, y)?;
+        let (slot, place) = self.screens[n].hit(x, y)?;
         match &self.screens[n].spot(slot, place?)?.0.act {
             Act::App(id) => Some(Under::App(id.clone())),
             Act::Window(w) => Some(Under::Window(*w)),

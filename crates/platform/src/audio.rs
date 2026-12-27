@@ -188,11 +188,12 @@ fn all_controls(e: &IMMDeviceEnumerator) -> Vec<Control> {
     };
     list().unwrap_or_default()
 }
-fn sessions(e: &IMMDeviceEnumerator) -> Vec<Session> {
+/// The programs behind these controls, each of them once.
+fn sessions(list: Vec<Entry>) -> Vec<Session> {
     let mut out: Vec<Session> = vec![];
     // Listening to the levels makes a session too, but there is nothing to hear of it.
     let own = std::env::current_exe().unwrap_or_default();
-    for (c, v, exe) in all_controls(e).into_iter().filter(|c| own.as_os_str() != c.2.as_str()) {
+    for (c, v, exe) in list.into_iter().filter(|c| own.as_os_str() != c.2.as_str()) {
         unsafe {
             let s = Session { exe, volume: v.GetMasterVolume().unwrap_or(1.0), muted: v.GetMute().is_ok_and(|m| m.as_bool()), playing: c.GetState().is_ok_and(|s| s == AudioSessionStateActive) };
             match out.iter_mut().find(|o| o.exe == s.exe) {
@@ -355,7 +356,7 @@ pub fn start(post: Post<Sound>) -> Sender<Cmd> {
                 now.volume = v.GetMasterVolumeLevelScalar().unwrap_or(0.0);
                 now.muted = v.GetMute().is_ok_and(|m| m.as_bool());
                 if watch {
-                    now.sessions = sessions(&e);
+                    now.sessions = sessions(all_controls(&e));
                 }
             }
             if now != last {
@@ -425,9 +426,9 @@ fn output_of(e: &IMMDeviceEnumerator, app: &str) -> Result<IMMDevice> {
         if all.GetCount()? < 2 {
             return Ok(usual);
         }
-        let mut best = (rank(app, &sessions(&usual), peak(&usual), true), usual);
+        let mut best = (rank(app, &sessions(controls(&usual).unwrap_or_default()), peak(&usual), true), usual);
         for d in (0..all.GetCount()?).filter_map(|i| all.Item(i).ok()) {
-            let r = rank(app, &sessions(&d), peak(&d), false);
+            let r = rank(app, &sessions(controls(&d).unwrap_or_default()), peak(&d), false);
             if r > best.0 {
                 best = (r, d);
             }

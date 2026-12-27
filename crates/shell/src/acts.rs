@@ -656,9 +656,10 @@ impl App {
     fn tray_icon(&mut self, i: usize, at: At, c: tray::Click) {
         // Keyboard users can have their pointer on an entirely different monitor.
         if let (Some(t), Some(screen)) = (self.st.tray.get(i), self.screen(at.monitor)) {
-            let x = screen.m.x + (at.x * screen.scale).round() as i32;
-            let y = screen.m.y + (at.y * screen.scale).round() as i32;
-            tray::click(t, c, x, y);
+            let point = |x: f32, y: f32| (screen.m.x + (x * screen.scale).round() as i32, screen.m.y + (y * screen.scale).round() as i32);
+            let (x, y) = point(at.x, at.y);
+            let ((left, top), (right, bottom)) = (point(at.from.x, at.from.y), point(at.from.right(), at.from.bottom()));
+            tray::click(t, c, x, y, windows::Win32::Foundation::RECT { left, top, right, bottom });
             let before = Some(wins::foreground()).filter(|h| !self.is_bar(*h)).or(self.guest.map(|g| g.0)).unwrap_or(0);
             self.guest = Some((before, tray::owner_pid(t)));
         }

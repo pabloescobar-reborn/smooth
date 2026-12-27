@@ -19,7 +19,7 @@ const SERVICE: f32 = 50.0;
 
 /// The icons worth showing, by their place in the list.
 pub fn tray(st: &State) -> Vec<usize> {
-    st.tray.iter().enumerate().filter(|(_, i)| !i.hidden && !i.of_windows() && i.image.is_some()).map(|(i, _)| i).collect()
+    st.tray.iter().enumerate().filter(|(_, i)| i.available()).map(|(i, _)| i).collect()
 }
 pub fn tray_icon(ui: &mut Ui, i: usize, q: Rect, size: f32) {
     let t = &ui.st.tray[i];

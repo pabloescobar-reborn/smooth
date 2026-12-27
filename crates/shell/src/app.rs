@@ -261,6 +261,7 @@ pub struct App {
     failed: u32,
     /// How often in a row not everything could be painted.
     unpainted: u32,
+    pub tray_hover: tray::Hover,
     pub tray_click: Option<(usize, Instant)>,
     /// A background program whose menu is open next to a panel, and since when.
     pub lent: Option<(u32, Instant)>,
@@ -393,6 +394,7 @@ impl App {
             said: (String::new(), Instant::now()),
             failed: 0,
             unpainted: 0,
+            tray_hover: tray::Hover::default(),
             tray_click: None,
             lent: None,
             guest: None,
@@ -1630,6 +1632,7 @@ impl App {
     fn build(&mut self) -> Result<()> {
         // The window of the settings stays, whatever becomes of the bars. It is always the last.
         let desk = self.desk().map(|n| self.screens.remove(n));
+        self.tray_hover.clear();
         self.screens.clear();
         let mut made = vec![];
         let all = self.monitors().iter().try_for_each(|m| Overlay::new(&self.gfx, &self.st, m).map(|o| made.push(o)));
@@ -1759,6 +1762,7 @@ impl App {
         } else if on {
             tray::stop();
             taskbar::give_back(Duration::ZERO);
+            self.tray_hover.clear();
             self.st.tray.clear();
             self.st.badges.clear();
         }
@@ -2479,6 +2483,7 @@ impl App {
                     icons.insert(format!("tray:{i}"), b);
                 }
                 drop(icons);
+                self.tray_hover.retain(&v);
                 self.st.tray = v;
                 self.dirty |= topic::TRAY;
             }
@@ -2806,6 +2811,7 @@ impl App {
         audio::stop_listening();
         keys::stop();
         tray::stop();
+        self.tray_hover.clear();
         self.screens.clear();
         if !self.run.trial {
             taskbar::give_back(Duration::from_secs(2));

@@ -17,6 +17,7 @@ use smooth_core::{rect, Rect};
 use smooth_platform::{audio, clipboard, keys, taskbar, util, wins};
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
+use windows::Win32::Foundation::RECT;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
 
 /// What the held mouse button is doing. Screens are given by their input window.
@@ -247,6 +248,22 @@ impl App {
         let hit = at.and_then(|(x, y)| self.screens[n].hit(x, y)).filter(|(s, _)| self.shown.menu.is_none() || *s == Slot::Menu).map(|(s, p)| (win, s, p));
         self.pointer = at.map(|(x, y)| (win, x, y));
         let over_apps = matches!(hit, Some((_, Slot::Bar(Island::Apps), _)));
+        // Motion within a single icon still belongs to its owner.
+        if !self.run.hands_off {
+            let screen = &self.screens[n];
+            let tray = hit.and_then(|(_, slot, p)| screen.spot(slot, p?)).and_then(|(spot, r)| match &spot.act {
+                Act::Tray(i) => Some((self.st.tray.get(*i)?, r)),
+                _ => None,
+            });
+            if let (Some((icon, r)), Some((x, y))) = (tray, at) {
+                let point = |x: f32, y: f32| (screen.m.x + (x * screen.scale).round() as i32, screen.m.y + (y * screen.scale).round() as i32);
+                let (x, y) = point(x, y);
+                let ((left, top), (right, bottom)) = (point(r.x, r.y), point(r.right(), r.bottom()));
+                self.tray_hover.update(icon, x, y, RECT { left, top, right, bottom });
+            } else {
+                self.tray_hover.clear();
+            }
+        }
         if hit == self.hover {
             if let (true, Some((x, _))) = (over_apps, at) {
                 self.screens[n].lens_to(x);
@@ -356,6 +373,9 @@ impl App {
         if matches!(s.act, Act::Open(What::Shot)) && self.shown.panel.is_none() {
             return self.open_soft(What::Shot, mon, r);
         }
+        if matches!(s.act, Act::Tray(_)) {
+            self.tray_hover.open();
+        }
         if let Some(t) = s.tip.filter(|t| !t.is_empty()) {
             if self.soft {
                 self.close(false);
@@ -400,6 +420,7 @@ impl App {
         }
         self.point(n, Some((x, y)));
         self.hide_tip();
+        self.tray_hover.clear();
         self.show_focus(None);
         self.send_guest_away(h);
         let hit = self.screens[n].hit(x, y);

@@ -167,6 +167,7 @@ Charging = Ładowanie
 Plugged in = Podłączony do prądu
 On battery = Na baterii
 Mode = Tryb
+Switches power plans = Zmienia plan zasilania
 Plan = Plan
 Power settings = Ustawienia zasilania
 Connected = Połączono

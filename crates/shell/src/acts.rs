@@ -488,15 +488,21 @@ impl App {
                 let _ = self.to.audio.send(audio::Cmd::SessionMute(exe, on));
                 self.dirty |= topic::SOUND;
             }
-            Act::Mode(m) => {
-                self.st.mode = Some(m);
-                let _ = self.to.power.send(power::Pick::Mode(m));
-                self.dirty |= topic::POWER;
-            }
-            Act::Plan(id) => {
-                self.st.plans.iter_mut().for_each(|p| p.active = p.id == id);
-                let _ = self.to.power.send(power::Pick::Plan(id));
-                self.dirty |= topic::POWER;
+            Act::Mode(_) | Act::Plan(_) => {
+                if self.run.hands_off {
+                    return;
+                }
+                let request = match a {
+                    Act::Mode(m) => power::Pick::Mode(m),
+                    Act::Plan(id) => power::Pick::Plan(id),
+                    _ => unreachable!(),
+                };
+                let ok = self.to.power.send(request).is_ok();
+                // Some drivers apply the new policy after the setter returns.
+                self.later(Tick::Power, 250);
+                if !ok {
+                    self.say(tr("Windows did not allow it"), tr("Power settings"));
+                }
             }
 
             Act::Tray(i) => {

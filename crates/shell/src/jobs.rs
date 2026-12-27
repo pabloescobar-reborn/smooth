@@ -54,6 +54,7 @@ pub enum Msg {
     Dns(String, bool),
     Devices(Vec<smooth_core::devices::Device>),
     Screens(Vec<os::power::Screen>),
+    PowerFailed(()),
     Schemes((Option<os::power::Mode>, Vec<os::power::Plan>)),
     InUse(os::privacy::InUse),
     Notes(os::notify::Event),

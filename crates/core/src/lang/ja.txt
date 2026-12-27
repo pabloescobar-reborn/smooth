@@ -174,6 +174,7 @@ Charging = 充電中
 Plugged in = 電源に接続中
 On battery = バッテリー駆動中
 Mode = モード
+Switches power plans = 電源プランを切り替えます
 Plan = プラン
 Power settings = 電源の設定
 Connected = 接続済み

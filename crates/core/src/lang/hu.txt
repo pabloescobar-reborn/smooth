@@ -173,6 +173,7 @@ Charging = Töltés
 Plugged in = Csatlakoztatva a hálózathoz
 On battery = Akkumulátorról
 Mode = Mód
+Switches power plans = Energiasémát vált
 Plan = Terv
 Power settings = Energiabeállítások
 Connected = Csatlakozva

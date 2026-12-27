@@ -172,6 +172,7 @@ Charging = Wird geladen
 Plugged in = Netzbetrieb
 On battery = Akkubetrieb
 Mode = Modus
+Switches power plans = Wechselt den Energieplan
 Plan = Energieplan
 Power settings = Energieeinstellungen
 Connected = Verbunden

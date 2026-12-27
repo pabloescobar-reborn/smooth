@@ -707,7 +707,11 @@ fn power(ui: &mut Ui, mut a: Rect) {
         ui.text(&sub, rect(r.x, r.cy() + 2.0, r.w, 18.0), 12.5, 400, c.dim);
     }
     if let Some(m) = st.mode {
-        ui.text(tr("Mode"), a.cut_top(28.0).inset(4.0, 0.0), 12.5, 600, c.dim);
+        let label = a.cut_top(28.0).inset(4.0, 0.0);
+        ui.text(tr("Mode"), label, 12.5, 600, c.dim);
+        if st.plans.iter().any(|p| p.active && p.fixed()) {
+            ui.right(tr("Switches power plans"), label, 11.5, 400, c.dim);
+        }
         let items: Vec<_> = [Mode::Efficiency, Mode::Balanced, Mode::Performance].into_iter().map(|x| (mode_name(x).to_string(), x == m, Act::Mode(x))).collect();
         ui.segments(a.cut_top(40.0), &items);
         a.cut_top(12.0);

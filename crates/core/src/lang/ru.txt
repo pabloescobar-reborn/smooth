@@ -173,6 +173,7 @@ Charging = Зарядка
 Plugged in = Подключено к сети
 On battery = От батареи
 Mode = Режим
+Switches power plans = Переключает планы питания
 Plan = План
 Power settings = Настройки питания
 Connected = Подключено

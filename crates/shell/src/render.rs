@@ -234,6 +234,14 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
         "bluetooth" => What::Quick(Quick::Bluetooth),
         "sound" => What::Quick(Quick::Sound),
         "power" => What::Quick(Quick::Power),
+        "power-performance" | "power-saver" => {
+            st.battery = None;
+            for p in &mut st.plans {
+                p.active = p.id == if name == "power-performance" { 2 } else { 3 };
+            }
+            st.mode = os::power::mode_for(&st.plans);
+            What::Quick(Quick::Power)
+        }
         "weather" => What::Weather,
         "menu" => What::Menu(Menu::App("Notes".into())),
         "menu-start" => What::Menu(Menu::StartApp("Notes".into())),
@@ -729,7 +737,11 @@ fn demo(dark: bool, wall: Option<&str>, accent: Option<Color>) -> State {
     st.screens = vec![os::power::Screen { monitor: 1, level: 0.7 }];
     st.mode = Some(os::power::Mode::Balanced);
     st.night_light = Some(true);
-    st.plans = vec![os::power::Plan { id: 1, name: "Balanced".into(), active: true }, os::power::Plan { id: 2, name: "High performance".into(), active: false }];
+    st.plans = vec![
+        os::power::Plan { id: 1, name: "Balanced".into(), active: true, kind: Some(os::power::Mode::Balanced) },
+        os::power::Plan { id: 2, name: "High performance".into(), active: false, kind: Some(os::power::Mode::Performance) },
+        os::power::Plan { id: 3, name: "Power saver".into(), active: false, kind: Some(os::power::Mode::Efficiency) },
+    ];
     const GB: u64 = 1 << 30;
     let disk = |letter, label: &str, free, total, busy| os::stats::Disk { letter, label: label.into(), free: free * GB, total: total * GB, busy };
     st.stats = os::stats::Stats {

@@ -173,6 +173,7 @@ Charging = En charge
 Plugged in = Branché
 On battery = Sur batterie
 Mode = Mode
+Switches power plans = Change le plan d’alimentation
 Plan = Plan d'alimentation
 Power settings = Paramètres d'alimentation
 Connected = Connecté

@@ -171,6 +171,7 @@ Charging = In carica
 Plugged in = Collegato alla corrente
 On battery = A batteria
 Mode = Modalità
+Switches power plans = Cambia piano energetico
 Plan = Piano
 Power settings = Impostazioni alimentazione
 Connected = Connesso

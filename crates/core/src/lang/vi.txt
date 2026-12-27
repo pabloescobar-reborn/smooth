@@ -176,6 +176,7 @@ Charging = Đang sạc
 Plugged in = Đã cắm nguồn
 On battery = Đang dùng pin
 Mode = Chế độ
+Switches power plans = Chuyển chế độ nguồn
 Plan = Chế độ nguồn
 Power settings = Cài đặt nguồn
 Connected = Đã kết nối

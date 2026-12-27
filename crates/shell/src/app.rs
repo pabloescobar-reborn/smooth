@@ -1313,8 +1313,7 @@ impl App {
             }
             Msg::Windows(wins::Change::Taskbar) => {
                 if !self.run.trial {
-                    taskbar::cover();
-                    self.after(Tick::Cover, 300);
+                    self.after(Tick::Cover, 20);
                 }
             }
             Msg::Stats(s, top) => {

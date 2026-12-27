@@ -133,8 +133,9 @@ pub fn finish(time: Duration) -> bool {
     }
 }
 
-/// It is being given back, so nobody may hide it again.
-static RETURNED: AtomicBool = AtomicBool::new(false);
+/// Only a process which took over Explorer's taskbar may re-hide it on a show event.
+/// A trial copy must ignore the event even if another process left a recovery note.
+static RETURNED: AtomicBool = AtomicBool::new(true);
 
 pub fn hidden() -> bool {
     note().exists()
@@ -159,7 +160,7 @@ pub fn cover() {
     }
     for h in explorer_bars() {
         unsafe {
-            if IsWindowVisible(h).as_bool() {
+            if IsWindowVisible(h).as_bool() && !RETURNED.load(SeqCst) {
                 // Not waiting: if Explorer hangs, the bar must not hang with it.
                 let _ = ShowWindowAsync(h, SW_HIDE);
             }

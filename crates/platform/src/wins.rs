@@ -603,12 +603,14 @@ pub fn watch(post: Post<Change>) {
                     ISLAND if is_bubble(h) => return tell(Change::Bubble(id(h))),
                     _ => return,
                 }
-                // Explorer may show it as often as we hide it. Whoever hears of it looks again a little later.
+                // Hide a returning Explorer bar from the event thread before the next UI redraw.
+                // Coalesce bursts, with a trailing check on the UI thread for the last event.
                 let now = Instant::now();
-                if SHOWN.get().is_some_and(|t| now - t < MOVES) {
+                if SHOWN.get().is_some_and(|t| now - t < Duration::from_millis(16)) {
                     return;
                 }
                 SHOWN.set(Some(now));
+                crate::taskbar::cover();
                 Change::Taskbar
             }
             _ => Change::List,

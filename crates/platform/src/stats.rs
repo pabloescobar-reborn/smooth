@@ -258,7 +258,6 @@ mod tests {
         assert!(s.per_process.is_empty());
         assert_eq!(s.process_total, 0);
         assert!(s.top_at.is_none());
-
     }
     #[test]
     fn sample_skips_disks_and_clears_drive_history_when_unused() {

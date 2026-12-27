@@ -25,6 +25,8 @@ pub struct App {
     pub name: String,
     /// The program behind the shortcut, if there is one.
     pub target: String,
+    /// That program starts other apps too, and only the arguments of the shortcut say which.
+    pub shared: bool,
     /// The folder of a package or a game.
     pub place: String,
     pub remove: Remove,
@@ -42,16 +44,23 @@ const PACKAGE_PLACE: PROPERTYKEY = package(15);
 const PACKAGE_NAME: PROPERTYKEY = package(21);
 
 /// Shortcuts that hand something to a common program, such as a prepared command prompt, must
-/// not claim every window of that program. The flag says whether the shortcut has arguments.
+/// not claim every window of that program. Where there are only such shortcuts, none of them can claim all
+/// of its windows. The flag says whether the shortcut has arguments.
 fn own_targets(v: Vec<(App, bool)>) -> Vec<App> {
     let windows = std::env::var("SystemRoot").unwrap_or_default().to_lowercase();
     let plain: std::collections::HashSet<String> = v.iter().filter(|a| !a.1).map(|a| a.0.target.to_lowercase()).collect();
+    // A shortcut that is there twice is still one app.
+    let mut names: std::collections::HashMap<String, std::collections::HashSet<String>> = Default::default();
+    for (a, _) in v.iter().filter(|a| a.1) {
+        names.entry(a.target.to_lowercase()).or_default().insert(a.name.to_lowercase());
+    }
     v.into_iter()
         .map(|(mut a, args)| {
             let t = a.target.to_lowercase();
             if args && (t.starts_with(&windows) || plain.contains(&t)) {
                 a.target.clear();
             }
+            a.shared = args && !a.target.is_empty() && names[&t].len() > 1;
             a
         })
         .collect()
@@ -599,6 +608,23 @@ mod tests {
         let cmd = format!("{}\\system32\\cmd.exe", std::env::var("SystemRoot").unwrap());
         let v = own_targets(vec![(a("Build prompt", &cmd), true), (a("Mail", r"C:\B\brave.exe"), true), (a("Brave", r"C:\B\brave.exe"), false), (a("Discord", r"C:\D\Update.exe"), true)]);
         assert_eq!(v.iter().map(|a| a.target.is_empty()).collect::<Vec<_>>(), [true, true, false, false]);
+        assert!(v.iter().all(|a| !a.shared));
+    }
+    #[test]
+    fn apps_that_differ_only_in_their_arguments_share_a_program() {
+        let a = |n: &str, t: &str| App { id: n.into(), name: n.into(), target: t.into(), ..Default::default() };
+        let launcher = r"C:\O\Launcher.exe";
+        let v = own_targets(vec![
+            (a("Meta", launcher), true),
+            (a("Guide", &launcher.to_uppercase()), true),
+            (a("Discord", r"C:\D\Update.exe"), true),
+            (a("Discord", r"C:\D\Update.exe"), true),
+            (a("Notes", r"C:\N\notes.exe"), false),
+            (a("Notes 2", r"C:\N\notes.exe"), false),
+            (a("Package!App", ""), false),
+        ]);
+        assert_eq!(v.iter().map(|a| a.shared).collect::<Vec<_>>(), [true, true, false, false, false, false, false]);
+        assert_eq!(v[0].target, launcher, "it can still be shown in its folder");
     }
     #[test]
     fn programs_with_and_without_an_icon() {

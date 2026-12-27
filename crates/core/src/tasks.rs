@@ -134,10 +134,41 @@ pub fn match_app(aumid: &str, exe: &str, apps: &[(&str, &str)]) -> Option<usize>
     // `…\Name.Launcher.exe` to `…\v1.2\Name.Client.exe`.
     apps.iter().position(|a| {
         split(a.1).is_some_and(|(d, n)| {
-            let own = n.trim_end_matches(".exe").trim_end_matches("launcher").trim_end_matches(['.', '-', '_', ' ']);
+            let own = own_name(&n);
             own.len() > 2 && name.starts_with(own) && dir.len() > d.len() && dir.starts_with(&d)
         })
     })
+}
+
+/// What a program calls itself: `name.launcher.exe` is `name`.
+fn own_name(file: &str) -> &str {
+    file.trim_end_matches(".exe").trim_end_matches("launcher").trim_end_matches(['.', '-', '_', ' '])
+}
+
+/// Finds the installed app a window belongs to, also where one program starts several apps and only the arguments tell
+/// which, as Overwolf does. `shared` has the names of such apps, and an empty one for each of the others. The title says
+/// which one it is. If it does not, the window stays with the app it `was` with, or goes to the one named like the
+/// program. Otherwise it is nobody's, which is better than the name and the icon of another app.
+pub fn match_window(aumid: &str, exe: &str, title: &str, was: &str, apps: &[(&str, &str)], shared: &[&str]) -> Option<usize> {
+    let i = match_app(aumid, exe, apps)?;
+    let is_shared = |i: usize| shared.get(i).is_some_and(|n| !n.is_empty());
+    if !is_shared(i) || apps[i].0.eq_ignore_ascii_case(aumid) {
+        return Some(i);
+    }
+    let words = |s: &str| s.to_lowercase().split(|c: char| !c.is_alphanumeric()).filter(|w| !w.is_empty()).collect::<Vec<_>>().join(" ");
+    let has = |long: &str, short: &str| !short.is_empty() && format!(" {long} ").contains(&format!(" {short} "));
+    let program = apps[i].1;
+    let all = || (0..apps.len()).filter(|j| is_shared(*j) && apps[*j].1.eq_ignore_ascii_case(program));
+    // As much of the name as possible, and then as little else as possible.
+    let title = words(title);
+    let alike = |j: &usize| {
+        let name = words(shared[*j]);
+        let (short, long) = (name.len().min(title.len()), name.len().max(title.len()));
+        (has(&title, &name) || has(&name, &title)).then_some((short, std::cmp::Reverse(long)))
+    };
+    let file = program.rsplit('\\').next().unwrap_or_default().to_lowercase();
+    let titled = all().filter(|j| alike(j).is_some()).max_by_key(alike);
+    titled.or_else(|| all().find(|j| apps[*j].0 == was)).or_else(|| all().find(|j| words(shared[*j]) == words(own_name(&file))))
 }
 
 /// Which task owns a media session? Each window supplies (task, app id, executable).
@@ -171,14 +202,14 @@ pub struct Shortcut {
 /// The pins, with those that cannot be started exchanged for the app they stand for. That is a helper pinned
 /// from its window, or a name that only the shortcut on the taskbar uses. If the program is in no list of apps, it
 /// goes by its path, and if there is more to it than the program, by the shortcut. A pin that nobody recognises
-/// stays as it is.
-pub fn mend(pins: &[String], shortcuts: &[Shortcut], apps: &[(&str, &str)]) -> Vec<String> {
+/// stays as it is. `shared` as in `match_window`.
+pub fn mend(pins: &[String], shortcuts: &[Shortcut], apps: &[(&str, &str)], shared: &[&str]) -> Vec<String> {
     let mut out: Vec<String> = vec![];
     for p in pins {
         let known = apps.iter().any(|a| a.0 == p);
         let shortcut = shortcuts.iter().find(|s| s.id == *p);
         let exe = if p.contains(":\\") { p } else { shortcut.map_or("", |s| &s.program) };
-        let app = if known { None } else { match_app("", exe, apps) };
+        let app = if known { None } else { match_window("", exe, "", "", apps, shared) };
         let id = match app {
             Some(i) => apps[i].0,
             None if known || apps.is_empty() => p,
@@ -212,12 +243,12 @@ fn is_profile(id: &str, aumid: &str) -> bool {
 /// empty. Windows of one app share a button, with one exception: each browser profile keeps its own. A window
 /// whose relaunch id is the app's id with a dotted profile suffix is grouped under that whole id, so profiles stay
 /// apart even when none of them is pinned, while windows of the same profile share the same id and stay together.
-/// A profile pinned as its own shortcut still wins, and a program in no app list goes by its path as before.
-pub fn group_id(aumid: &str, exe: &str, shortcuts: &[Shortcut], apps: &[(&str, &str)]) -> String {
+/// `app` is the one `match_window` found. A profile pinned as its own shortcut still wins, and a program in no app list goes by its path as before.
+pub fn group_id(aumid: &str, exe: &str, app: Option<usize>, shortcuts: &[Shortcut], apps: &[(&str, &str)]) -> String {
     if let Some(file) = own_shortcut(aumid, shortcuts, apps) {
         return file.to_string();
     }
-    if let Some(i) = match_app(aumid, exe, apps) {
+    if let Some(i) = app {
         let id = apps[i].0;
         return if is_profile(id, aumid) { aumid } else { id }.to_string();
     }
@@ -341,15 +372,48 @@ mod tests {
         assert_eq!(match_app("", r"C:\P\Other\gopher.exe", &apps), None, "too short a name to go by");
     }
     #[test]
+    fn apps_with_the_same_launcher_stay_apart() {
+        let (launcher, window) = (r"C:\Overwolf\OverwolfLauncher.exe", r"C:\Overwolf\0.300\OverwolfBrowser.exe");
+        let apps = [("Meta", launcher), ("Notes", r"C:\Notes\notes.exe"), ("Guide", launcher), ("Maps", launcher)];
+        let shared = ["MetaTFT", "", "Travel Guide - Genshin", "Travel Guide"];
+        let of = |title: &str, was: &str| match_window("", window, title, was, &apps, &shared).map(|i| apps[i].0);
+        assert_eq!(of("MetaTFT", ""), Some("Meta"));
+        assert_eq!(of("Travel Guide - Genshin", ""), Some("Guide"), "not the first one, and the longer name");
+        assert_eq!(of("travel guide | Home", ""), Some("Maps"));
+        assert_eq!(of("Genshin", ""), Some("Guide"), "a part of the name");
+        // A title that says nothing.
+        assert_eq!(of("Loading", ""), None, "nobody's, rather than somebody else's");
+        assert_eq!(of("MetaTFTs", ""), None, "whole words only");
+        assert_eq!(of("", ""), None);
+        assert_eq!(of("Loading", "Guide"), Some("Guide"), "it was known before");
+        assert_eq!(of("MetaTFT", "Guide"), Some("Meta"), "the title knows better");
+        assert_eq!(of("Loading", "Notes"), None, "another program");
+        // A name of its own decides, and other programs are as before.
+        assert_eq!(match_window("guide", window, "MetaTFT", "", &apps, &shared), Some(2));
+        assert_eq!(match_window("", r"C:\Notes\notes.exe", "MetaTFT", "", &apps, &shared), Some(1));
+        assert_eq!(match_window("", window, "Loading", "", &apps, &[]), Some(0));
+        // Pinned from such a window, it does not become the first app either.
+        assert_eq!(mend(&s(&[window, "Guide"]), &[], &apps, &shared), s(&[window, "Guide"]));
+    }
+    #[test]
+    fn an_app_with_a_second_shortcut_keeps_its_windows() {
+        let apps = [("Safe", r"C:\Paint\Paint.exe"), ("Paint", r"C:\Paint\Paint.exe")];
+        let shared = ["Paint (safe mode)", "Paint"];
+        let of = |title: &str| match_window("", apps[0].1, title, "", &apps, &shared).map(|i| apps[i].0);
+        assert_eq!(of("cat.png"), Some("Paint"), "named like the program");
+        assert_eq!(of("cat.png - Paint"), Some("Paint"));
+        assert_eq!(mend(&s(&[apps[0].1]), &[], &apps, &shared), s(&["Paint"]));
+    }
+    #[test]
     fn pins_that_cannot_be_started_are_exchanged() {
         let apps = [("Edge", r"C:\Edge\msedge.exe"), ("Steam", r"C:\Steam\steam.exe"), ("Vpn", r"C:\P\Vpn\Vpn.Launcher.exe")];
         let shortcuts = [("Vpn.Taskbar", r"C:\P\Vpn\Vpn.Launcher.exe"), ("Only.Pinned", r"D:\only.exe"), ("Edge", r"C:\old.exe")];
         let shortcuts = shortcuts.map(|(id, exe)| Shortcut { id: id.into(), program: exe.into(), file: format!(r"C:\Pins\{id}.lnk") });
         let pins = s(&["Edge", r"C:\Steam\bin\cef\steamwebhelper.exe", "Vpn.Taskbar", "Gone", r"C:\other.exe", "Steam", "Only.Pinned"]);
-        let good = mend(&pins, &shortcuts, &apps);
+        let good = mend(&pins, &shortcuts, &apps, &[]);
         assert_eq!(good, s(&["Edge", "Steam", "Vpn", "Gone", r"C:\other.exe", r"D:\only.exe"]));
-        assert_eq!(mend(&good, &shortcuts, &apps), good);
-        assert_eq!(mend(&pins, &shortcuts, &[]), pins, "before the apps are known");
+        assert_eq!(mend(&good, &shortcuts, &apps, &[]), good);
+        assert_eq!(mend(&pins, &shortcuts, &[], &[]), pins, "before the apps are known");
     }
     #[test]
     fn profiles_of_a_browser_stay_apart() {
@@ -357,7 +421,7 @@ mod tests {
         let own = |n: u8| Shortcut { id: format!("Browser.UserData.Profile{n}"), program: String::new(), file: format!(r"C:\Pins\{n}\Browser.lnk") };
         let shortcuts = [own(1), own(2), Shortcut { id: "Browser".into(), program: String::new(), file: r"C:\Pins\Browser.lnk".into() }];
         let pins = s(&["Browser.UserData.Profile1", "Browser", "Browser.UserData.Profile2"]);
-        assert_eq!(mend(&pins, &shortcuts, &apps), s(&[r"C:\Pins\1\Browser.lnk", "Browser", r"C:\Pins\2\Browser.lnk"]));
+        assert_eq!(mend(&pins, &shortcuts, &apps, &[]), s(&[r"C:\Pins\1\Browser.lnk", "Browser", r"C:\Pins\2\Browser.lnk"]));
         assert_eq!(own_shortcut("Browser.UserData.Profile2", &shortcuts, &apps), Some(r"C:\Pins\2\Browser.lnk"));
         assert_eq!(own_shortcut("Browser", &shortcuts, &apps), None, "an app of its own");
         assert_eq!(own_shortcut("", &shortcuts, &apps), None);
@@ -366,7 +430,7 @@ mod tests {
     #[test]
     fn browser_profiles_are_their_own_button() {
         let apps = [("Brave", r"C:\Brave\brave.exe"), ("Discord.Discord", r"C:\L\Discord\Update.exe")];
-        let gid = |aumid, exe| group_id(aumid, exe, &[], &apps);
+        let gid = |aumid, exe| group_id(aumid, exe, match_app(aumid, exe, &apps), &[], &apps);
         // The default profile keeps the browser's own id; a secondary one is grouped under its full relaunch id.
         assert_eq!(gid("Brave", r"C:\Brave\brave.exe"), "Brave");
         assert_eq!(gid("Brave.Profile 2", r"C:\Brave\brave.exe"), "Brave.Profile 2");
@@ -387,8 +451,8 @@ mod tests {
         let shortcuts = [Shortcut { id: "Browser.UserData.Profile2".into(), program: String::new(), file: r"C:\Pins\2\Browser.lnk".into() }];
         // With a per-profile pin the window belongs to that shortcut, as before; without one it falls back to the
         // relaunch id so it is still kept apart.
-        assert_eq!(group_id("Browser.UserData.Profile2", r"C:\B\browser.exe", &shortcuts, &apps), r"C:\Pins\2\Browser.lnk");
-        assert_eq!(group_id("Browser.UserData.Profile3", r"C:\B\browser.exe", &shortcuts, &apps), "Browser.UserData.Profile3");
+        assert_eq!(group_id("Browser.UserData.Profile2", r"C:\B\browser.exe", Some(0), &shortcuts, &apps), r"C:\Pins\2\Browser.lnk");
+        assert_eq!(group_id("Browser.UserData.Profile3", r"C:\B\browser.exe", Some(0), &shortcuts, &apps), "Browser.UserData.Profile3");
     }
     #[test]
     fn a_profile_suffix_needs_a_dot() {

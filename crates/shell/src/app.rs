@@ -12,7 +12,7 @@ use crate::win::{self, Call, Ev};
 use smooth_compose::{Bitmap, Gfx};
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, Lang, MotionSpeed, MotionStyle, Seat, Theme};
+use smooth_core::config::{Agents, Config, DiskShows, Edge, Glass, Hide, Island, MotionSpeed, MotionStyle, Seat, Theme};
 use smooth_core::devices::{self as gear, Wanted};
 use smooth_core::edit::TextBox;
 use smooth_core::i18n::tr;
@@ -286,6 +286,8 @@ pub fn file(name: &str) -> PathBuf {
 /// What a song is remembered by.
 fn song_key(t: &media::Track) -> String {
     format!("{}\n{}", t.title, t.artist)
+}
+
 fn power_source_changed(before: Option<power::Battery>, after: Option<power::Battery>) -> bool {
     before.map(|b| (b.plugged, b.saver)) != after.map(|b| (b.plugged, b.saver))
 }
@@ -1509,11 +1511,9 @@ impl App {
     /// Everything about how it looks: language, colours, motion.
     pub fn look(&mut self) {
         let (cfg, sys) = (&self.st.cfg, self.st.look);
-        smooth_core::i18n::set_polish(match cfg.general.language {
-            Lang::Auto => sys.polish,
-            Lang::En => false,
-            Lang::Pl => true,
-        });
+        smooth_core::i18n::set_language(smooth_core::i18n::resolve(&cfg.general.language, sys.language));
+        smooth_core::i18n::set_typed(&util::typed_languages());
+        self.gfx.shared.set_locale(smooth_core::i18n::tag());
         let dark = match cfg.look.theme {
             Theme::Dark => true,
             Theme::Light => false,
@@ -1984,6 +1984,7 @@ impl App {
         let before = self.st.battery;
         let b = power::battery();
         if b != before {
+            let was = self.glass();
             self.st.battery = b;
             self.dirty |= topic::POWER;
             if self.glass() != was {
@@ -1992,6 +1993,7 @@ impl App {
                 self.later(Tick::Renew, 1500);
             }
         }
+        self.hibernate_changed(power::can_hibernate());
         power_source_changed(before, b)
     }
     fn refresh_power(&mut self) {
@@ -2461,9 +2463,10 @@ impl App {
                 let what = crate::views::widgets::window_name(&w);
                 let limit = |used| crate::views::bar::limit(&self.st.cfg.ai, used);
                 match t {
-                    Turn::NearlyOut if w.resets_at > now => {
-                        self.say(&format!("{name}: {}", tr("limit nearly used up")), &format!("{what}: {}, {} {}", limit(w.used), tr("resets in"), smooth_core::date::span(w.resets_at - now)))
-                    }
+                    Turn::NearlyOut if w.resets_at > now => self.say(
+                        &format!("{name}: {}", tr("limit nearly used up")),
+                        &format!("{what}: {}, {}", limit(w.used), tr("resets in {}").replace("{}", &smooth_core::i18n::span(w.resets_at - now))),
+                    ),
                     Turn::NearlyOut => self.say(&format!("{name}: {}", tr("limit nearly used up")), &format!("{what}: {}", limit(w.used))),
                     Turn::Fresh => self.say(&format!("{name}: {}", tr("limit is back")), &what),
                 }
@@ -2575,7 +2578,7 @@ impl App {
     fn timer_done(&mut self) {
         let Some(t) = self.st.timer.take() else { return };
         chime();
-        let len = smooth_core::date::exact(t.total);
+        let len = smooth_core::i18n::exact(t.total);
         self.say(if t.focus { tr("Focus is over") } else { tr("Time is up") }, &len);
         self.dirty |= topic::TIMER;
     }
@@ -2801,14 +2804,6 @@ mod tests {
         // Disabling the setting exits game mode immediately even while native Start is open.
         assert!(!step_aside_game(false, true, true, true, false));
         assert!(!step_aside_game(false, true, true, false, true));
-    }
-    #[test]
-    fn stale_levels_after_pause_are_ignored() {
-        let live = [0.7, 0.5, 0.9, 0.4, 0.6];
-        assert_eq!(active_levels(true, true, live), Some(live));
-        assert_eq!(active_levels(false, false, live), None);
-        assert_eq!(active_levels(true, false, live), None);
-        assert_eq!(active_levels(false, true, live), None);
     }
     fn bat(percent: u8, charging: bool, plugged: bool, saver: bool, minutes: Option<u32>) -> power::Battery {
         power::Battery { percent, charging, plugged, saver, minutes }

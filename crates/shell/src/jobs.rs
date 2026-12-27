@@ -369,7 +369,8 @@ pub fn words(link: &Link, path: String) {
     thread("words", move || link.send(Msg::Words(os::ocr::read(&path).map_err(|e| e.message()))));
 }
 pub fn towns(link: &Link, name: &str) {
-    let lang = if smooth_core::i18n::polish() { "pl" } else { "en" };
+    // It knows `zh`, but not `zh-tw`.
+    let lang = smooth_core::i18n::language_code().split('-').next().unwrap_or("en");
     let url = format!("https://geocoding-api.open-meteo.com/v1/search?count=6&language={lang}&name={}", smooth_core::search::encode(name));
     let link = link.clone();
     thread("towns", move || link.send(Msg::Towns(os::web::get(&url).map(|j| feeds::towns(&j)).unwrap_or_default())));

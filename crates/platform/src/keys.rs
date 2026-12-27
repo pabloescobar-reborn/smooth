@@ -34,6 +34,8 @@ pub enum Key {
     VolumeUp,
     VolumeDown,
     Mute,
+    /// Caps Lock was pressed and is on from now, or off.
+    Caps(bool),
     /// A shortcut that belongs to Windows, but Windows did not get to see it. With Shift?
     Native(u16, bool),
 }

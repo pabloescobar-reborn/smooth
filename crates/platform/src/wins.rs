@@ -534,6 +534,8 @@ pub fn hide_bubble(h: isize) {
 pub enum Change {
     /// Something appeared, disappeared, moved between desktops, was dropped somewhere or minimised.
     List,
+    /// Another window came to the front.
+    Foreground,
     /// The window in front moved or changed size; only with `FOLLOW`.
     Moved,
     /// A taskbar window of Explorer was shown.
@@ -578,10 +580,12 @@ pub fn watch(post: Post<Change>) {
         let what = match ev {
             EVENT_SYSTEM_FOREGROUND => {
                 follow(h);
-                if !is_start(h) {
-                    return FRONT.set(h.0 as isize);
+                if is_start(h) {
+                    Change::Start(FRONT.get())
+                } else {
+                    FRONT.set(h.0 as isize);
+                    Change::Foreground
                 }
-                Change::Start(FRONT.get())
             }
             // It may be on another screen now, which changes the list.
             EVENT_SYSTEM_MOVESIZEEND => Change::List,

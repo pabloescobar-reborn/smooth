@@ -78,6 +78,8 @@ pub enum Menu {
     File(String),
     Bar,
     Power,
+    /// The languages to choose from.
+    Language,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
     Tray(u32),
@@ -775,6 +777,7 @@ impl State {
     }
     pub fn visible_track(&self) -> Option<&os::media::Track> {
         self.track.as_ref().filter(|_| self.cfg.home.media)
+    }
     /// Whether the bar of a screen leaves out what is on the others.
     fn own_only(&self, monitor: isize) -> bool {
         let b = &self.cfg.bar;
@@ -879,7 +882,7 @@ mod tests {
     use super::*;
     #[test]
     fn music_switch_controls_playing_and_paused_tracks_in_the_pill() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         st.track = Some(os::media::Track {
             app: "Player".into(),
             title: "Song".into(),
@@ -913,7 +916,7 @@ mod tests {
     }
     #[test]
     fn an_app_wears_the_badge_of_one_of_its_windows() {
-        let look = os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false };
+        let look = os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
         let mut st = State::new(Default::default(), look);
         let task = |windows: &[isize]| Task { id: "a".into(), windows: windows.to_vec(), pinned: true };
         let b = Bitmap::new(1, 1, vec![255; 4]);
@@ -924,15 +927,17 @@ mod tests {
     #[test]
     fn seconds_come_before_the_half_of_the_day() {
         use smooth_core::config::Clock;
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         st.now = Date::new(2026, 12, 24).at(14 * 60 + 5) + 7;
         let mut says = |c, on| {
             (st.cfg.general.clock, st.cfg.general.show_seconds) = (c, on);
             st.clock_now()
         };
         assert_eq!([says(Clock::H24, false), says(Clock::H24, true), says(Clock::H12, true), says(Clock::Bare, true)], ["14:05", "14:05:07", "2:05:07 PM", "2:05:07"]);
+    }
+    #[test]
     fn a_second_screen_shows_what_is_on_it() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         st.main = 1;
         for (hwnd, id, monitor) in [(10, "a", 1), (11, "a", 2), (12, "b", 1)] {
             st.wins.push(os::wins::Win { hwnd, title: "x".into(), aumid: id.into(), exe: String::new(), pid: 1, minimized: false, monitor });
@@ -955,7 +960,7 @@ mod tests {
     }
     #[test]
     fn a_holiday_lasts_all_day() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let d = Date::new(2026, 12, 24);
         st.events = vec![Event { title: "Holiday".into(), place: String::new(), start: d.at(0), end: d.add(2).at(0), all_day: true }];
         for day in [d, d.add(1)] {
@@ -966,7 +971,7 @@ mod tests {
     }
     #[test]
     fn the_pill_shows_events_of_your_own() {
-        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, polish: false, accent: None });
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
         let d = Date::new(2026, 12, 24);
         let own = |title: &str, start| OwnEvent { title: title.into(), start };
         st.now = d.at(14 * 60 + 30);

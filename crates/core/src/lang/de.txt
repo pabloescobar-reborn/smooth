@@ -283,6 +283,7 @@ Tint = Tönung
 How strongly the glass is coloured = Stärke der Glastönung
 Typeface = Schriftart
 Name of an installed font; empty for the system one = Name einer installierten Schriftart; leer für Systemstandard
+Show brightness and volume percentages = Helligkeit und Lautstärke in Prozent anzeigen
 Motion = Bewegung
 Character = Charakter
 Springy = Federnd

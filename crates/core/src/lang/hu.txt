@@ -284,6 +284,7 @@ Tint = Árnyalat
 How strongly the glass is coloured = Milyen erősen színezett az üveg
 Typeface = Betűtípus
 Name of an installed font; empty for the system one = Egy telepített betűtípus neve; üresen hagyva a rendszeré
+Show brightness and volume percentages = Fényerő és hangerő százalékosan
 Motion = Mozgás
 Character = Jelleg
 Springy = Ruganyos

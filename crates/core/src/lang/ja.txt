@@ -285,6 +285,7 @@ Tint = 色の濃さ
 How strongly the glass is coloured = ガラスに色を付ける強さ
 Typeface = フォント
 Name of an installed font; empty for the system one = インストール済みのフォント名。空欄ならシステムのフォント
+Show brightness and volume percentages = 明るさと音量をパーセントで表示
 Motion = 動き
 Character = 動き方
 Springy = 弾む

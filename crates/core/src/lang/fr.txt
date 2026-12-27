@@ -284,6 +284,7 @@ Tint = Teinte
 How strongly the glass is coloured = Intensité de la teinte du verre
 Typeface = Police
 Name of an installed font; empty for the system one = Nom d'une police installée ; vide pour la police système
+Show brightness and volume percentages = Afficher la luminosité et le volume en pourcentage
 Motion = Animations
 Character = Style
 Springy = Dynamique

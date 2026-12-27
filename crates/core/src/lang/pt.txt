@@ -287,6 +287,7 @@ Tint = Tonalidade
 How strongly the glass is coloured = Quanto de cor o vidro recebe
 Typeface = Fonte
 Name of an installed font; empty for the system one = Nome de uma fonte instalada; vazio para a do sistema
+Show brightness and volume percentages = Mostrar brilho e volume em porcentagem
 Motion = Movimento
 Character = Estilo
 Springy = Elástico

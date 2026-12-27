@@ -285,6 +285,7 @@ fn rows(l: &mut List, p: Page) {
             }
             accent(l);
             l.field(tr("Typeface"), tr("Name of an installed font; empty for the system one"), Field::Font, "Segoe UI");
+            l.toggle(tr("Show brightness and volume percentages"), "", cfg.look.slider_values, |c| c.look.slider_values ^= true);
             l.section(tr("Motion"));
             l.pick(tr("Character"), "", picks!(cfg.look.style, look.style; tr("Springy") => MotionStyle::Springy, tr("Calm") => MotionStyle::Calm));
             if cfg.look.style == MotionStyle::Springy {

@@ -285,6 +285,7 @@ Tint = 着色强度
 How strongly the glass is coloured = 调整玻璃的颜色浓度
 Typeface = 字体
 Name of an installed font; empty for the system one = 输入已安装的字体名称，留空使用系统字体
+Show brightness and volume percentages = 显示亮度和音量百分比
 Motion = 动画
 Character = 风格
 Springy = 弹性

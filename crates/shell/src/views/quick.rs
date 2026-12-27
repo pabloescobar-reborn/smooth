@@ -189,6 +189,29 @@ pub fn mode_name(m: Mode) -> &'static str {
     }
 }
 
+/// Keep the full drag range. Draw the same label in two inks where the fill
+/// crosses the digits so the percentage stays readable at either end.
+fn level_text(ui: &mut Ui, r: Rect, level: f32, fill: f32) {
+    if !ui.st.cfg.look.slider_values {
+        return;
+    }
+    let value = percent(level.clamp(0., 1.));
+    let label = r.inset(14., 0.);
+    let edge = r.x + r.h + (r.w - r.h) * fill.clamp(0., 1.);
+    let start = label.right() - ui.p.measure(&value, 12.5, 600).ceil() - 1.;
+    if edge < start || edge >= label.right() + 1. {
+        ui.right(&value, label, 12.5, 600, if edge < start { ui.c.text } else { ui.c.on_accent });
+        return;
+    }
+    let mut area = r;
+    let filled = area.cut_left(edge - r.x);
+    for (clip, ink) in [(filled, ui.c.on_accent), (area, ui.c.text)] {
+        ui.p.clip(clip);
+        ui.right(&value, label, 12.5, 600, ink);
+        ui.p.unclip();
+    }
+}
+
 fn main(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
     let n = &st.net;
@@ -244,10 +267,15 @@ fn main(ui: &mut Ui, mut a: Rect) {
     wide(ui, row[1], if saver { g::LEAF } else { g::SPEED }, tr("Power"), plan, saver, false, Act::Open(What::Quick(Quick::Power)), Some(Act::Open(What::Quick(Quick::Power))));
     a.cut_top(12.0);
     if let Some(s) = brightness(st, ui.ctx) {
-        ui.slider(a.cut_top(38.0), s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
+        let light = a.cut_top(38.0);
+        ui.slider(light, s.level, Some(g::SUN), tr("Brightness"), Slide::Brightness(s.monitor));
+        level_text(ui, light, s.level, s.level);
         a.cut_top(10.0);
     }
-    ui.slider(a.cut_top(38.0), if st.sound.muted { 0.0 } else { st.sound.volume }, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
+    let volume = a.cut_top(38.0);
+    let audible = if st.sound.muted { 0.0 } else { st.sound.volume };
+    ui.slider(volume, audible, Some(volume_glyph(st)), tr("Volume"), Slide::Volume);
+    level_text(ui, volume, st.sound.volume, audible);
     a.cut_top(10.0);
 
     for row in st.cfg.quick.tiles.chunks(4) {

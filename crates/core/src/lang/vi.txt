@@ -287,6 +287,7 @@ Tint = Sắc độ
 How strongly the glass is coloured = Độ đậm của màu kính
 Typeface = Kiểu chữ
 Name of an installed font; empty for the system one = Nhập tên phông chữ đã cài. Để trống để dùng phông hệ thống.
+Show brightness and volume percentages = Hiện phần trăm độ sáng và âm lượng
 Motion = Hiệu ứng chuyển động
 Character = Kiểu chuyển động
 Springy = Nảy nhẹ

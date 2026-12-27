@@ -286,6 +286,7 @@ Tint = Tinte
 How strongly the glass is coloured = Intensidad del color del cristal
 Typeface = Tipografía
 Name of an installed font; empty for the system one = Nombre de una fuente instalada; vacío para la del sistema
+Show brightness and volume percentages = Mostrar los porcentajes de brillo y volumen
 Motion = Movimiento
 Character = Carácter
 Springy = Elástico

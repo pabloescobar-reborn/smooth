@@ -284,6 +284,7 @@ Tint = Оттенок
 How strongly the glass is coloured = Интенсивность окраски стекла
 Typeface = Шрифт
 Name of an installed font; empty for the system one = Название установленного шрифта, пустое поле для системного
+Show brightness and volume percentages = Яркость и громкость в процентах
 Motion = Анимация
 Character = Характер
 Springy = Упругая

@@ -273,6 +273,7 @@ Tint = Zabarwienie
 How strongly the glass is coloured = Jak mocno szkło jest zabarwione
 Typeface = Krój pisma
 Name of an installed font; empty for the system one = Nazwa zainstalowanej czcionki; puste pole oznacza systemową
+Show brightness and volume percentages = Pokazuj jasność i głośność w procentach
 Motion = Ruch
 Character = Charakter
 Springy = Sprężysty

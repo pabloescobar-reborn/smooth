@@ -339,6 +339,7 @@ pub struct Look {
     /// `#rrggbb`; empty follows the wallpaper.
     pub accent: String,
     pub font: String,
+    pub slider_values: bool,
     pub style: MotionStyle,
     pub speed: MotionSpeed,
     /// Icons on the bar hop. Only with the springy style; calm ones never do.
@@ -521,6 +522,7 @@ impl Default for Look {
             tint: 0.62,
             accent: String::new(),
             font: String::new(),
+            slider_values: false,
             style: MotionStyle::Springy,
             speed: MotionSpeed::Normal,
             hop: true,

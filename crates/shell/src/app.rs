@@ -1242,6 +1242,8 @@ impl App {
             }
             Msg::Net(n) => {
                 if st.net != n {
+                    // The ring turns for as long as the adapter looks around.
+                    st.scanning &= n.scanning;
                     st.net = n;
                     self.dirty |= topic::NET;
                     // The device being looked at was forgotten, or went away.

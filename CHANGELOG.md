@@ -3,6 +3,30 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.10.0
+
+Everything new in the original project, and the most useful of what others offered to it, fitted to the two bars. Each keeps its
+author's name in the history.
+
+### New
+
+- Drop files on an app in the dock to open them with it. Hold them over it and its window comes forward. On the terminal they open it in their folder.
+- A Recycle Bin in the dock that takes what you drop on it. Switch it on in the settings, under Bars.
+- Windows in Alt+Tab have a button to close them.
+- Rest the pointer on the preview of a window to see the window itself, or on the Show desktop button to see the desktop.
+- A Show desktop button for the bar.
+- Start finds every page of the Windows settings and the programs on your desktop.
+- Tiles for the mobile hotspot and airplane mode. Choose them under Choose the tiles.
+- Percentages in the brightness and volume sliders. Switch them on under Look.
+- Keep chosen tray icons on the bar while the others are put away: Shift and a right click on one.
+- Point at the status icons or the clock to read what they say.
+- The mouse wheel can change the month in the calendar. Switch it on in the settings.
+- Sixteen languages. Texts that only this version has are in English in most of them.
+
+### Fixed
+
+- Many smaller fixes from the original project, for the tray, notifications, games and several screens.
+
 ## 0.9.0
 
 ### New

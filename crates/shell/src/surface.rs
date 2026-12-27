@@ -488,6 +488,8 @@ impl Page {
     fn paint(&mut self, cx: &Cx, glass: &Glass, w: &What, at: Rect, swap: bool, side: Option<(f32, f32)>) -> Result<()> {
         let k = cx.scale;
         let p = px(at, k);
+        let (ax, ay) = glass.anchor();
+        let shift = ((p.w - self.size.w) * ax, (p.h - self.size.h) * ay);
         if (p.w, p.h) != (self.size.w, self.size.h) {
             self.size = p;
             glass.pin(&self.root, p.w, p.h)?;
@@ -505,7 +507,7 @@ impl Page {
         })?;
         self.out = out;
         self.parts(cx)?;
-        self.sprites(cx)?;
+        self.sprites(cx, shift)?;
         let (want, start) = (self.out.bodies.clone(), std::mem::take(&mut self.start));
         while self.bodies.len() > want.len() {
             match self.bodies.pop() {
@@ -631,7 +633,7 @@ impl Page {
     }
 
     /// Match the sprites on screen with the ones the view declared: move, change, add, remove.
-    fn sprites(&mut self, cx: &Cx) -> Result<()> {
+    fn sprites(&mut self, cx: &Cx, shift: (f32, f32)) -> Result<()> {
         let k = cx.scale;
         let kids = self.above_stage.Children()?;
         let list = std::mem::take(&mut self.out.sprites);
@@ -657,7 +659,7 @@ impl Page {
                     d.go(r, q, cx.motion.follow(), cx.motion.content_in())?;
                 }
                 _ => {
-                    let changed = !live.sprite.looks_like(s) || live.sprite.r.w != s.r.w;
+                    let changed = !live.sprite.looks_like(s) || live.sprite.r.w != s.r.w || live.sprite.r.h != s.r.h;
                     if live.pic.is_none() {
                         let (holder, l) = (cx.gfx.compositor.CreateContainerVisual()?, cx.gfx.layer()?);
                         holder.Children()?.InsertAtTop(&l.visual)?;
@@ -688,10 +690,21 @@ impl Page {
                             cx.lens.attach(&holder.cast()?, 3.54 * r.w, GROWTH)?;
                         }
                     }
-                    if self.held.as_deref() != Some(&s.key) {
+                    if !fresh && matches!(s.draw, Drawn::Preview { .. }) {
+                        // Changing a centre-pinned page's size also moves its
+                        // origin. Compensate before animating the surviving tiles.
+                        let prev = px(live.sprite.r, k);
+                        for (name, start, end) in [(h!("Offset.X"), prev.x + shift.0, r.x), (h!("Offset.Y"), prev.y + shift.1, r.y)] {
+                            if start != end {
+                                go(holder, name, Some(start), end, cx.motion.follow(), Duration::ZERO)?;
+                            } else if shift != (0.0, 0.0) {
+                                go(holder, name, None, end, None, Duration::ZERO)?;
+                            }
+                        }
+                    } else if self.held.as_deref() != Some(&s.key) {
                         glide(holder, r.x, r.y, cx.motion.follow().filter(|_| !fresh))?;
                     }
-                    if fresh && !first {
+                    if fresh && !first && !matches!(s.draw, Drawn::Preview { .. }) {
                         fade(holder, Some(0.0), 1.0, cx.motion.content_in(), Duration::ZERO)?;
                         scale(&l.visual, Some(0.35), 1.0, cx.motion.bounce(), Duration::ZERO)?;
                     }
@@ -701,9 +714,13 @@ impl Page {
             self.sprites.insert(s.key.clone(), live);
         }
         let out = cx.motion.popover();
-        for (_, l) in old {
-            let v: Visual = match (&l.pic, &l.dot) {
+        for (_, item) in old {
+            let v: Visual = match (&item.pic, &item.dot) {
                 (Some((holder, l)), _) => {
+                    if matches!(item.sprite.draw, Drawn::Preview { .. }) {
+                        kids.Remove(holder)?;
+                        continue;
+                    }
                     zoom(&l.visual, None, 0.4, out)?;
                     holder.cast()?
                 }

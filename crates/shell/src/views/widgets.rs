@@ -610,7 +610,7 @@ fn preview_player<'a>(st: &'a State, id: &str) -> Option<&'a Player> {
 
 /// All windows of one app, as live pictures.
 fn app_windows(ui: &mut Ui, id: &str) {
-    let (st, c) = (ui.st, ui.c);
+    let st = ui.st;
     let list = st.windows_on(id, ui.ctx.monitor);
     let mut area = ui.p.area();
     let player = preview_player(st, id);
@@ -625,9 +625,6 @@ fn app_windows(ui: &mut Ui, id: &str) {
     for (n, w) in list.iter().enumerate() {
         let r = rect(13.0 + (n % 4) as f32 * 236.0, 13.0 + (n / 4) as f32 * step, PREVIEW.0, step - 6.0);
         let on = w.hwnd == st.active;
-        if on {
-            ui.p.fill(r, 15.0, c.accent.alpha(0.18));
-        }
         ui.spot(r, &w.title, 15.0, Act::Window(w.hwnd)).role = Role::Radio(on);
         preview(ui, w, r, true, player);
     }
@@ -637,14 +634,20 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
     let mut h = rect(r.x + 10.0, r.y + 4.0, r.w - 14.0, 28.0);
     let x = h.cut_right(26.0);
     if closes {
-        ui.icon_button(x.center(24.0, 24.0), g::CLOSE, &format!("{} {}", tr("Close"), w.title), Act::CloseWindow(w.hwnd));
+        // Window identities survive a grid reflow. Move the title, close
+        // glyph, selected background and preview well together.
+        ui.out.sprites.push(Sprite { key: format!("preview:{}", w.hwnd), draw: Drawn::Preview { title: w.title.clone(), selected: w.hwnd == ui.st.active }, r, badge: None, magnify: false });
+        ui.spot(x.center(24.0, 24.0), &format!("{} {}", tr("Close"), w.title), 12.0, Act::CloseWindow(w.hwnd));
+    } else {
+        ui.text(&w.title, h, 12.0, 400, ui.c.text);
     }
-    ui.text(&w.title, h, 12.0, 400, ui.c.text);
     let shot = rect(r.x + 8.0, r.y + 34.0, r.w - 16.0, r.h - 42.0);
     if shot.h <= 0.0 {
         return;
     }
-    ui.p.fill(shot, 9.0, ui.c.card);
+    if !closes {
+        ui.p.fill(shot, 9.0, ui.c.card);
+    }
     if !w.minimized {
         ui.out.thumbs.push((w.hwnd, shot));
     } else if let Some(id) = ui.st.owner.get(&w.hwnd) {

@@ -153,6 +153,12 @@ impl App {
             }
             Act::CloseWindow(h) => {
                 wins::close(h);
+                if matches!(self.panel(), Some(What::Windows(_))) {
+                    // SC_CLOSE is a request. A save prompt can cancel it. Wait
+                    // for the real list and remove the last panel in one step.
+                    self.after(Tick::Windows, 50);
+                    return;
+                }
                 self.st.wins.retain(|x| x.hwnd != h);
                 self.st.switch.retain(|x| *x != h);
                 self.switch_all.retain(|x| *x != h);

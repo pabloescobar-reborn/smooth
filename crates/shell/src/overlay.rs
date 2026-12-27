@@ -829,6 +829,11 @@ impl Overlay {
     /// cannot travel with it: they go when it sets out, and come when it is there.
     fn pictures(&mut self, motion: Motion) {
         let list = self.wanted_pictures();
+        if self.sheet.is_none() && self.pop.as_ref().is_some_and(|s| matches!(s.what, What::Windows(_))) && self.thumbs.reflow(&list, 9.0 * self.scale, motion.follow()) {
+            self.thumbs_at = None;
+            self.thumbs_for.clear();
+            return;
+        }
         let now = Instant::now();
         let there = self.pop.as_ref().map_or(Duration::ZERO, |s| s.glass.left(now));
         let delay = if self.sheet.is_some() { motion.content_out() / 2 } else { motion.popover().max(there) };

@@ -152,6 +152,10 @@ pub enum Drawn {
     /// Name to take a letter from while there is no icon.
     Letter(String),
     Dot(Color),
+    Preview {
+        title: String,
+        selected: bool,
+    },
     /// The mark of Start.
     Mark,
 }
@@ -161,6 +165,7 @@ impl PartialEq for Drawn {
             (Drawn::Icon(a, x), Drawn::Icon(b, y)) => Rc::ptr_eq(a, b) && x == y,
             (Drawn::Letter(a), Drawn::Letter(b)) => a == b,
             (Drawn::Dot(a), Drawn::Dot(b)) => a == b,
+            (Drawn::Preview { title: a, selected: x }, Drawn::Preview { title: b, selected: y }) => a == b && x == y,
             (Drawn::Mark, Drawn::Mark) => true,
             _ => false,
         }
@@ -497,6 +502,16 @@ pub fn draw_sprite(p: &Painter, c: &Palette, s: &Sprite, r: Rect) {
         Drawn::Icon(b, o) => p.image_fit(b, r, *o),
         Drawn::Letter(n) => letter(p, c, n, r),
         Drawn::Dot(col) => p.fill(r, r.h / 2.0, *col),
+        Drawn::Preview { title, selected } => {
+            if *selected {
+                p.fill(r, 15.0, c.accent.alpha(0.18));
+            }
+            let mut header = rect(r.x + 10.0, r.y + 4.0, r.w - 14.0, 28.0);
+            let close = header.cut_right(26.0).center(24.0, 24.0);
+            p.icon(g::CLOSE, close, 15.0, c.dim);
+            p.text(title, header, Ui::style(12.0, 400, c.text, Align::Left));
+            p.fill(rect(r.x + 8.0, r.y + 34.0, r.w - 16.0, r.h - 42.0), 9.0, c.card);
+        }
         // Four drops around a point.
         Drawn::Mark => {
             for (dx, dy) in [(-1.0, -1.0), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {

@@ -1,4 +1,5 @@
 //! Live pictures of other windows, drawn by the window manager on top of everything else in ours.
+use smooth_motion::Spring;
 use smooth_shapes::{rect, Rect};
 use std::ffi::c_void;
 use windows::core::*;
@@ -118,13 +119,27 @@ impl Thumbs {
     }
     /// Show exactly these windows at these places, in pixels of our window. Each is fitted inside its place.
     pub fn show(&mut self, list: &[(isize, Rect)], radius: f32) {
+        self.position(list, radius, None);
+    }
+
+    /// When closing a window, keep existing preview registrations and
+    /// start the reflow on the very same update as the header and glass.
+    pub fn reflow(&mut self, list: &[(isize, Rect)], radius: f32, curve: Option<Spring>) -> bool {
+        if !shrinking(&self.wanted, list) {
+            return false;
+        }
+        self.position(list, radius, curve);
+        true
+    }
+
+    fn position(&mut self, list: &[(isize, Rect)], radius: f32, curve: Option<Spring>) {
         if !self.healthy() {
             self.recover();
         }
         if self.wanted == list {
             return;
         }
-        self.apply(list, radius, true);
+        self.apply(list, radius, true, curve);
         let mut rebuilt = false;
         loop {
             let ok = self.tree.as_ref().is_none_or(|t| unsafe { t.dev.Commit() }.is_ok());
@@ -133,11 +148,11 @@ impl Thumbs {
                 Recovery::Rebuild => {
                     rebuilt = true;
                     self.recover();
-                    self.apply(list, radius, true);
+                    self.apply(list, radius, true, curve);
                 }
                 Recovery::Plain => {
                     self.recover();
-                    self.apply(list, radius, false);
+                    self.apply(list, radius, false, None);
                     break;
                 }
             }
@@ -145,14 +160,14 @@ impl Thumbs {
         self.wanted.clear();
         self.wanted.extend_from_slice(list);
     }
-    fn apply(&mut self, list: &[(isize, Rect)], radius: f32, rounded: bool) {
+    fn apply(&mut self, list: &[(isize, Rect)], radius: f32, rounded: bool, curve: Option<Spring>) {
         let mut old = std::mem::take(&mut self.shown);
         for (source, at) in list {
             // Starting over makes it blink, so one that has only moved is moved. Rounding to whole
             // pixels may have changed its size by one.
             let same = |p: &Pic| p.source == *source && (p.at.w - at.w).abs() < 1.5 && (p.at.h - at.h).abs() < 1.5;
             let pic = match old.iter().position(same) {
-                Some(i) => Some(old.remove(i).moved(*at)),
+                Some(i) => Some(old.remove(i).moved(*at, self.tree.as_ref(), curve)),
                 None => self.add(*source, *at, radius, rounded),
             };
             self.shown.extend(pic);
@@ -235,11 +250,60 @@ impl Thumbs {
     }
 }
 
+fn shrinking(was: &[(isize, Rect)], now: &[(isize, Rect)]) -> bool {
+    !now.is_empty() && now.len() < was.len() && now.iter().all(|(id, _)| was.iter().any(|(old, _)| old == id))
+}
+
+// DirectComposition and Windows.UI.Composition have different timelines.
+// Approximate the same Expo segment with short cubic Hermite intervals.
+fn segment(curve: Spring, distance: f32, t: f32, dt: f32) -> [f32; 4] {
+    let (a, v) = curve.sample(distance, 0.0, 0.0, t);
+    let (b, w) = curve.sample(distance, 0.0, 0.0, t + dt);
+    let slope = (b - a) / dt;
+    [a, v, (3.0 * slope - 2.0 * v - w) / dt, (v + w - 2.0 * slope) / (dt * dt)]
+}
+
+fn slide(t: &Tree, delta: f32, curve: Spring) -> Result<IDCompositionAnimation> {
+    let dt = curve.settle(0.01) / 16.0;
+    unsafe {
+        let a = t.dev.CreateAnimation()?;
+        for i in 0..16 {
+            let at = i as f32 * dt;
+            let [c0, c1, c2, c3] = segment(curve, delta, at, dt);
+            a.AddCubic(at as f64, c0, c1, c2, c3)?;
+        }
+        a.End((16.0 * dt) as f64, 0.0)?;
+        Ok(a)
+    }
+}
+
 impl Pic {
-    fn moved(mut self, at: Rect) -> Pic {
-        self.fills = self.fills.offset(at.x - self.at.x, at.y - self.at.y);
+    fn moved(mut self, at: Rect, tree: Option<&Tree>, curve: Option<Spring>) -> Pic {
+        let (dx, dy) = (self.at.x - at.x, self.at.y - at.y);
+        self.fills = self.fills.offset(-dx, -dy);
         self.at = at;
         self.put();
+        if let Some(page) = &self.page {
+            let axis = |distance: f32| {
+                let (t, c) = (tree?, curve?);
+                if distance.abs() < 0.5 || c.settle(0.01) <= 0.0 {
+                    return None;
+                }
+                slide(t, distance, c).ok()
+            };
+            unsafe {
+                if let Some(x) = axis(dx) {
+                    let _ = page.SetOffsetX(&x);
+                } else {
+                    let _ = page.SetOffsetX2(0.0);
+                }
+                if let Some(y) = axis(dy) {
+                    let _ = page.SetOffsetY(&y);
+                } else {
+                    let _ = page.SetOffsetY2(0.0);
+                }
+            }
+        }
         self
     }
     fn put(&self) {
@@ -291,6 +355,26 @@ impl Drop for Thumbs {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_reflow_survivors_and_match_the_glass_motion() {
+        let r = Rect::default();
+        let all = [(1, r), (2, r), (3, r)];
+        assert!(shrinking(&all, &[(1, r), (3, r)]));
+        assert!(!shrinking(&all, &[]));
+        assert!(!shrinking(&all, &[(4, r)]));
+        let curve = Spring::new(26., 0.85);
+        let dt = curve.settle(0.01) / 16.0;
+        for i in 0..16 {
+            let start = i as f32 * dt;
+            let [a, b, c, d] = segment(curve, 720.0, start, dt);
+            for j in 0..=16 {
+                let t = j as f32 / 16.0 * dt;
+                let pos = a + t * (b + t * (c + t * d));
+                assert!((pos - curve.sample(720.0, 0.0, 0.0, start + t).0).abs() < 0.1);
+            }
+        }
+    }
 
     #[test]
     fn commit_failure_rebuilds_once_then_falls_back_to_plain() {

@@ -20,11 +20,28 @@ pub struct Icon {
     pub hwnd: isize,
     pub uid: u32,
     guid: u128,
+    /// The same the next time the program runs, unlike its window.
+    pub key: String,
     pub tip: String,
     pub image: Option<std::sync::Arc<Pixels>>,
     pub hidden: bool,
     callback: u32,
     version: u32,
+}
+
+/// By what an icon is known again.
+fn key(window: isize, uid: u32, guid: u128) -> String {
+    if guid != 0 {
+        return format!("guid:{guid:032x}");
+    }
+    let h = hwnd(window);
+    if let Some(path) = crate::util::process_path(crate::wins::pid(h)) {
+        return format!("app:{}:{uid}", crate::util::file_stem(&path).to_lowercase());
+    }
+    // A program that runs as administrator may not say which one it is.
+    let mut name = [0u16; 256];
+    let n = unsafe { GetClassNameW(h, &mut name) };
+    format!("class:{}:{uid}", String::from_utf16_lossy(&name[..n as usize]))
 }
 
 impl Icon {
@@ -123,7 +140,7 @@ fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixe
                 return None;
             }
             let i = at.unwrap_or_else(|| {
-                list.push(Icon { hwnd: r.hwnd, uid: r.uid, guid, ..Default::default() });
+                list.push(Icon { hwnd: r.hwnd, uid: r.uid, guid, key: key(r.hwnd, r.uid, guid), ..Default::default() });
                 list.len() - 1
             });
             let before = list[i].clone();

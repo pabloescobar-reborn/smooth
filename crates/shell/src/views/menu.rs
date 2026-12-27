@@ -139,7 +139,13 @@ fn items(st: &State, ctx: Ctx, m: &Menu) -> Vec<Option<Item>> {
             ]);
             v
         }
-        Menu::Tray(pid) => vec![bad(g::STOP, tr("End task"), Act::EndProcess(*pid))],
+        Menu::Tray(pid, key) => {
+            let (glyph, label) = if st.cfg.bar.tray_pins.contains(key) { (g::UNPIN, tr("Unpin from the bar")) } else { (g::PIN, tr("Pin to the bar")) };
+            let k = key.clone();
+            let mut v = vec![i(glyph, label, Act::Set(std::rc::Rc::new(move |c| c.bar.toggle_tray_pin(&k))))];
+            v.extend(pid.map(|p| bad(g::STOP, tr("End task"), Act::EndProcess(p))));
+            v
+        }
         Menu::Wifi(ssid) => {
             let Some(w) = st.net.networks.iter().find(|w| w.ssid == *ssid) else { return vec![] };
             let mut v = vec![if w.connected { i(g::CLOSE, tr("Disconnect"), Act::Disconnect) } else { i(g::WIFI[4], tr("Connect"), Act::Connect(ssid.clone(), w.secure && !w.known)) }];

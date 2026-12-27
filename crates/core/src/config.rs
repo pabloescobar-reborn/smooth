@@ -375,6 +375,8 @@ pub struct Bar {
     pub spacing: Spacing,
     /// The icons of programs in the background are out, not behind their arrow.
     pub tray_open: bool,
+    /// Tray icons that stay on the bar while the others are put away.
+    pub tray_pins: Vec<String>,
     pub top_hide: Hide,
     pub dock_hide: Hide,
     /// Only while that bar never hides.
@@ -542,6 +544,7 @@ impl Default for Bar {
             short_song: false,
             spacing: Spacing::Auto,
             tray_open: true,
+            tray_pins: vec![],
             top_hide: Hide::Never,
             dock_hide: Hide::Never,
             top_reserve: true,
@@ -715,6 +718,17 @@ impl Bar {
         v.insert(at.min(v.len()), i);
     }
     /// Put an island on a bar, or on none, without saying where on it.
+    /// Keep a tray icon on the bar, or no longer.
+    pub fn toggle_tray_pin(&mut self, key: &str) {
+        if self.tray_pins.iter().any(|k| k == key) {
+            self.tray_pins.retain(|k| k != key);
+        } else {
+            self.tray_pins.push(key.into());
+            if self.edge_of(Island::Tray).is_none() {
+                self.send(Island::Tray, Some(Edge::Top));
+            }
+        }
+    }
     pub fn send(&mut self, i: Island, to: Option<Edge>) {
         match to {
             _ if self.edge_of(i) == to => {}

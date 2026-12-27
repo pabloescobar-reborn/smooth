@@ -82,7 +82,8 @@ pub enum Menu {
     Language,
     Stash(u64),
     /// A program that may have nothing but its icon in the notification area.
-    Tray(u32),
+    /// The program behind a tray icon, unless it is Windows, and by what the icon is known again.
+    Tray(Option<u32>, String),
     Wifi(String),
     /// A Bluetooth device, by its number: a paired one, or one that is only near.
     Device(String),

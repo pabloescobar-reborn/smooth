@@ -630,12 +630,13 @@ fn tray(f: &mut Flow, st: &State) {
         return;
     }
     let open = st.cfg.bar.tray_open;
-    let shown = match all.len() {
-        _ if !open => 0,
-        n if n > TRAY => TRAY - 1,
-        n => n,
+    let shown: Vec<usize> = match all.len() {
+        // Pinned ones stay.
+        _ if !open => all.iter().copied().filter(|i| st.cfg.bar.tray_pins.contains(&st.tray[*i].key)).take(TRAY).collect(),
+        n if n > TRAY => all[..TRAY - 1].to_vec(),
+        _ => all.clone(),
     };
-    let more = open && shown < all.len();
+    let more = open && shown.len() < all.len();
     let slot = TRAY_ICON + (13.0 * f.k).max(5.0);
     // The arrow stands where the island begins or ends on the screen, so that it stays under the pointer.
     let first = st.cfg.bar.zone_of(Island::Tray) == Some(Zone::Left);
@@ -643,7 +644,7 @@ fn tray(f: &mut Flow, st: &State) {
     let (out, pad) = (if bare { 3.0 } else { 0.0 }, if bare { 2.0 } else { 6.0 });
     f.x += out;
     if bare {
-        let w = pad * 2.0 + ARROW + slot * (shown + more as usize) as f32;
+        let w = pad * 2.0 + ARROW + slot * (shown.len() + more as usize) as f32;
         f.behind(w, |ui, r| boxed(ui, r));
     }
     f.x += pad;
@@ -660,7 +661,7 @@ fn tray(f: &mut Flow, st: &State) {
     if first {
         arrow(f);
     }
-    for &i in &all[..shown] {
+    for i in shown {
         f.add(slot, |ui, r| super::quick::tray_icon(ui, i, r.center(slot, 30f32.min(r.h - 5.0)), TRAY_ICON));
     }
     if more {

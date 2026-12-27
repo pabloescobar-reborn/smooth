@@ -535,8 +535,11 @@ impl App {
                         }
                         let act = match (&spot.alt, slot) {
                             (Act::None, _) if self.is_island(n, slot) => Act::Open(What::Menu(Menu::Bar)),
-                            (Act::TrayMenu(i), _) if win::held(VK_SHIFT) => match self.st.tray.get(*i).map(smooth_platform::tray::owner_pid) {
-                                Some(p) if !smooth_platform::wins::is_shell(p) => Act::Open(What::Menu(Menu::Tray(p))),
+                            (Act::TrayMenu(i), _) if win::held(VK_SHIFT) => match self.st.tray.get(*i) {
+                                Some(t) => {
+                                    let pid = Some(smooth_platform::tray::owner_pid(t)).filter(|p| !smooth_platform::wins::is_shell(*p));
+                                    Act::Open(What::Menu(Menu::Tray(pid, t.key.clone())))
+                                }
                                 _ => spot.alt,
                             },
                             _ => spot.alt,

@@ -173,7 +173,7 @@ pub fn key(st: &State, w: &What) -> Key {
             },
             String::new(),
         ),
-        What::Island(I::Tray) => (format!("tray{}", st.cfg.bar.tray_open), String::new()),
+        What::Island(I::Tray) => (format!("tray{}{}", st.cfg.bar.tray_open, st.cfg.bar.tray_pins.len()), String::new()),
         What::Island(i) => (format!("{i:?}"), String::new()),
         What::Home => ("home".into(), String::new()),
         What::Day => ("day".into(), String::new()),

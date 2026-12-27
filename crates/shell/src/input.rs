@@ -1281,6 +1281,7 @@ impl App {
                     self.switch_screen = Some(screen);
                     let wins: Vec<(isize, isize)> = self.st.wins.iter().map(|w| (w.hwnd, w.monitor)).collect();
                     self.switch_all = smooth_core::tasks::switch_windows(&wins, screen, self.st.cfg.general.alt_tab_this_screen);
+                    self.switch_all = smooth_core::tasks::by_use(&self.switch_all, &self.recent);
                     self.st.switch = self.switch_all.clone();
                     self.st.selected = 0;
                     self.st.drafts.remove(&Field::Filter);

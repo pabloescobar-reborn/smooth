@@ -327,6 +327,7 @@ What the pill opens = Mit nyit meg a pirula
 Music = Zene
 Timer and focus = Időzítő és fókusz
 Remembers what you copied = Emlékszik arra, amit másoltál
+Change months with the mouse wheel = Hónapváltás egérgörgővel
 Calendar = Naptár
 Length = Hossz
 Search = Keresés

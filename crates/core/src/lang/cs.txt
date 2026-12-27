@@ -325,6 +325,7 @@ What the pill opens = Co otevírá pilulka
 Music = Hudba
 Timer and focus = Časovač a soustředění
 Remembers what you copied = Pamatuje si, co zkopírujete
+Change months with the mouse wheel = Přepínat měsíce kolečkem myši
 Calendar = Kalendář
 Length = Délka
 Search = Hledání

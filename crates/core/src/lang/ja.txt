@@ -328,6 +328,7 @@ What the pill opens = ピルを開いたときの表示内容
 Music = 音楽
 Timer and focus = タイマーと集中
 Remembers what you copied = コピーしたものを覚えておきます
+Change months with the mouse wheel = マウスホイールで月を切り替える
 Calendar = カレンダー
 Length = 時間（分）
 Search = 検索

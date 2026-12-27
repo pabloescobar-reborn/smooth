@@ -327,6 +327,7 @@ What the pill opens = Kapsülde açılacaklar
 Music = Müzik
 Timer and focus = Zamanlayıcı ve odaklanma
 Remembers what you copied = Kopyaladıklarınızı saklar
+Change months with the mouse wheel = Fare tekerleğiyle ay değiştir
 Calendar = Takvim
 Length = Süre
 Search = Arama

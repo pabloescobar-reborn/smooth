@@ -330,6 +330,7 @@ What the pill opens = O que a pílula abre
 Music = Música
 Timer and focus = Temporizador e foco
 Remembers what you copied = Lembra o que você copiou
+Change months with the mouse wheel = Mudar de mês com a roda do mouse
 Calendar = Calendário
 Length = Duração
 Search = Pesquisa

@@ -129,9 +129,61 @@ pub fn exact(secs: i64) -> String {
     }
 }
 
+/// One detent changes one month. Keep the original day across a short month
+/// so January 31 → February 28 → March 31 is reversible.
+#[derive(Default)]
+pub struct MonthWheel {
+    remainder: i32,
+    last: Option<std::time::Instant>,
+    selection: Option<(Date, u8)>,
+}
+
+impl MonthWheel {
+    pub fn turn(&mut self, date: Date, delta: i32, now: std::time::Instant) -> Date {
+        let same = self.selection.filter(|(day, _)| *day == date);
+        if same.is_none() || self.remainder.signum() != delta.signum() || self.last.is_some_and(|t| now.saturating_duration_since(t).as_millis() > 500) {
+            self.remainder = 0;
+        }
+        let preferred = same.map_or(date.d, |(_, d)| d);
+        self.last = Some(now);
+        self.remainder = self.remainder.saturating_add(delta);
+        let mut selected = date.add_months(-(self.remainder / 120));
+        self.remainder %= 120;
+        selected.d = preferred.min(selected.month_len());
+        self.selection = Some((selected, preferred));
+        selected
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn wheel_changes_months_at_full_detents_and_preserves_the_day() {
+        let mut wheel = MonthWheel::default();
+        let t = std::time::Instant::now();
+        let jan = Date::new(2024, 1, 31);
+        assert_eq!(wheel.turn(jan, -45, t), jan);
+        let feb = wheel.turn(jan, -75, t);
+        assert_eq!(feb, Date::new(2024, 2, 29));
+        let mar = wheel.turn(feb, -120, t);
+        assert_eq!(mar, Date::new(2024, 3, 31));
+        assert_eq!(wheel.turn(mar, 240, t), jan);
+        assert_eq!(wheel.turn(jan, 120, t), Date::new(2023, 12, 31));
+    }
+
+    #[test]
+    fn a_new_selection_pause_or_reversal_cancels_partial_wheel_input() {
+        let t = std::time::Instant::now();
+        let mut wheel = MonthWheel::default();
+        let d = Date::new(2026, 4, 8);
+        assert_eq!(wheel.turn(d, 90, t), d);
+        assert_eq!(wheel.turn(d, -120, t), d.add_months(1));
+        assert_eq!(wheel.turn(d, 90, t), d);
+        assert_eq!(wheel.turn(d.add(1), 90, t), d.add(1));
+        assert_eq!(wheel.turn(d.add(1), 60, t + std::time::Duration::from_secs(1)), d.add(1));
+    }
+
     #[test]
     fn round_trips_and_weekdays() {
         for z in -200_000..200_000 {

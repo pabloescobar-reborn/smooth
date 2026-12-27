@@ -325,6 +325,7 @@ What the pill opens = Contenuto della pillola
 Music = Musica
 Timer and focus = Timer e concentrazione
 Remembers what you copied = Ricorda ciò che copi
+Change months with the mouse wheel = Cambia mese con la rotellina del mouse
 Calendar = Calendario
 Length = Durata
 Search = Ricerca

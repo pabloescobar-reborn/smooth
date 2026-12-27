@@ -328,6 +328,7 @@ What the pill opens = 点击胶囊后显示
 Music = 音乐
 Timer and focus = 计时器和专注
 Remembers what you copied = 保存复制的内容
+Change months with the mouse wheel = 使用鼠标滚轮切换月份
 Calendar = 日历
 Length = 时长（分钟）
 Search = 搜索

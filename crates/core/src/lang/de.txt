@@ -326,6 +326,7 @@ What the pill opens = Inhalt der Pille
 Music = Musik
 Timer and focus = Timer und Fokus
 Remembers what you copied = Merkt sich Kopiertes
+Change months with the mouse wheel = Mit dem Mausrad den Monat wechseln
 Calendar = Kalender
 Length = Dauer
 Search = Suche

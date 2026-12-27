@@ -778,6 +778,16 @@ impl App {
             }
             return;
         }
+        if self.st.cfg.home.wheel_months && self.screens[n].surface(slot).is_some_and(|s| s.local(x, y).is_some_and(|(x, y)| s.page.calendar_at(x, y))) {
+            let day = self.month_wheel.turn(self.st.day, delta, Instant::now());
+            if day != self.st.day {
+                self.st.day = day;
+                self.hover = None;
+                self.dirty |= topic::VIEW;
+            }
+            return;
+        }
+        self.month_wheel = Default::default();
         let bar = matches!(self.screens[n].surface(slot).map(|s| &s.what), Some(What::Island(Island::Pill | Island::Quick)));
         if bar {
             // Fine wheels send many small steps.

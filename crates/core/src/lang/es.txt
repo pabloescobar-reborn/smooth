@@ -329,6 +329,7 @@ What the pill opens = Qué abre la píldora
 Music = Música
 Timer and focus = Temporizador y enfoque
 Remembers what you copied = Recuerda lo que copias
+Change months with the mouse wheel = Cambiar de mes con la rueda del ratón
 Calendar = Calendario
 Length = Duración
 Search = Búsqueda

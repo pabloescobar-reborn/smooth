@@ -327,6 +327,7 @@ What the pill opens = Содержимое капсулы
 Music = Музыка
 Timer and focus = Таймер и фокус
 Remembers what you copied = Сохраняет скопированное
+Change months with the mouse wheel = Листать месяцы колёсиком мыши
 Calendar = Календарь
 Length = Длительность
 Search = Поиск

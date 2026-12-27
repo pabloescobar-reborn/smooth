@@ -328,6 +328,7 @@ What the pill opens = 膠囊列展開後的內容
 Music = 音樂
 Timer and focus = 計時器與專注
 Remembers what you copied = 記住你複製的內容
+Change months with the mouse wheel = 使用滑鼠滾輪切換月份
 Calendar = 行事曆
 Length = 專注時間（分鐘）
 Search = 搜尋

@@ -327,6 +327,7 @@ What the pill opens = 캡슐에서 열 항목
 Music = 음악
 Timer and focus = 타이머 및 집중 모드
 Remembers what you copied = 복사한 항목을 기억합니다.
+Change months with the mouse wheel = 마우스 휠로 달 전환
 Calendar = 캘린더
 Length = 집중 시간
 Search = 검색

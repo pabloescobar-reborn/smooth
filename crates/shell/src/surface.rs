@@ -824,6 +824,14 @@ impl Page {
             Place::Body(n, _) => self.bodies.get(n),
         }
     }
+    /// The agenda below the grid keeps its own scrolling, including in a short work area.
+    pub fn calendar_at(&self, x: f32, y: f32) -> bool {
+        if let Some(b) = self.bodies.iter().find(|b| b.area.contains(x, y)) {
+            let (x, y) = b.inner(x, y);
+            return b.out.calendar_grid.is_some_and(|r| r.contains(x, y));
+        }
+        self.out.calendar_grid.is_some_and(|r| r.contains(x, y))
+    }
     /// What is at a point of the page. Later spots lie on top of earlier ones.
     pub fn hit(&self, x: f32, y: f32) -> Option<Place> {
         if let Some(b) = self.bodies.iter().find(|b| b.area.contains(x, y)) {

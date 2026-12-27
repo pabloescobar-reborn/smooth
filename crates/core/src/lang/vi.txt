@@ -330,6 +330,7 @@ What the pill opens = Mục mở từ nút trung tâm
 Music = Âm nhạc
 Timer and focus = Hẹn giờ và tập trung
 Remembers what you copied = Ghi nhớ những gì bạn đã sao chép
+Change months with the mouse wheel = Đổi tháng bằng con lăn chuột
 Calendar = Lịch
 Length = Thời lượng
 Search = Tìm kiếm

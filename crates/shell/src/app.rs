@@ -230,6 +230,7 @@ pub struct App {
     pub turned: i32,
     /// When a list was last pulled, and whether by a wheel with notches.
     pub pulled: Option<(Instant, bool)>,
+    pub month_wheel: smooth_core::date::MonthWheel,
     pub grab: crate::input::Grab,
     pub focus_tray: bool,
     pub focus: Option<(isize, Slot, Place)>,
@@ -389,6 +390,7 @@ impl App {
             key_used: false,
             turned: 0,
             pulled: None,
+            month_wheel: Default::default(),
             grab: crate::input::Grab::None,
             focus_tray: false,
             focus: None,
@@ -2367,6 +2369,7 @@ impl App {
     }
     /// Close what is open. `back`: return the keyboard to whoever had it.
     pub fn close(&mut self, back: bool) {
+        self.month_wheel = Default::default();
         self.close_menu();
         self.shown.tip = None;
         let Some(p) = self.shown.panel.take() else { return };

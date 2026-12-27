@@ -187,6 +187,7 @@ pub struct Fold {
 #[derive(Default, Clone)]
 pub struct Out {
     pub spots: Vec<Spot>,
+    pub calendar_grid: Option<Rect>,
     /// Where the scrolled parts go and how tall each of them is.
     pub bodies: Vec<(Rect, f32)>,
     pub fold: Option<Fold>,
@@ -213,6 +214,9 @@ impl Out {
         }
         for s in &mut self.sprites {
             s.r = s.r.scale(z);
+        }
+        if let Some(r) = &mut self.calendar_grid {
+            *r = r.scale(z);
         }
         for (r, h) in &mut self.bodies {
             (*r, *h) = (r.scale(z), *h * z);

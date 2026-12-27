@@ -314,6 +314,7 @@ What the pill opens = Co otwiera pigułka
 Music = Muzyka
 Timer and focus = Minutnik i skupienie
 Remembers what you copied = Pamięta, co kopiujesz
+Change months with the mouse wheel = Zmieniaj miesiąc kółkiem myszy
 Calendar = Kalendarz
 Length = Długość
 Search = Szukanie

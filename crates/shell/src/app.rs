@@ -1332,6 +1332,9 @@ impl App {
                 st.in_use = v;
                 self.dirty |= topic::PRIVACY;
             }
+            Msg::NoteOpened(0, true) => {}
+            Msg::NoteOpened(id, true) => self.dismiss(id),
+            Msg::NoteOpened(_, false) => self.say(tr("Notifications"), tr("That did not work")),
             Msg::Notes(e) => self.notes(e),
             Msg::Tray(e) => self.tray(e),
             Msg::NotSaved(p) => self.not_saved(&p),

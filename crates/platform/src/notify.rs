@@ -42,6 +42,10 @@ pub enum Cmd {
     Clear,
 }
 
+/// How often to ask whether there is something new, and how often while Windows makes its list.
+const TURN: Duration = Duration::from_millis(1500);
+const SOON: Duration = Duration::from_millis(100);
+
 /// The list that Windows itself keeps.
 fn database() -> Option<PathBuf> {
     Some(PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join(r"Microsoft\Windows\Notifications\wpndatabase.db"))
@@ -83,6 +87,11 @@ fn read(ids: &[u32], known: &[Note]) -> Option<Vec<Note>> {
         });
     }
     Some(out)
+}
+/// All that are written down there.
+fn written() -> Option<Vec<u32>> {
+    let rows = Db::open(&database()?)?.rows(c"SELECT n.Id FROM Notification n WHERE n.Type = 'toast' ORDER BY n.Id", 0)?;
+    rows.iter().map(|r| r.first()?.parse().ok()).collect()
 }
 /// The official way, in case the other one stops working.
 fn ask(n: &UserNotification) -> Result<Note> {
@@ -133,41 +142,86 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
         let mut last: Vec<Note> = vec![];
         // What there was at the last look, words or not.
         let (mut looked, mut late): (Vec<u32>, u32) = (vec![], 0);
+        // What is written down, and the stamp of when we looked there. The newest of them we know.
+        let (mut there, mut checked, mut top) = (None, None, 0);
+        // Those we found there that have not been in the list yet.
+        let mut early: HashSet<u32> = HashSet::new();
+        // The list Windows is making.
+        let mut listing = None;
         let mut seen: Option<HashSet<u32>> = None;
         // The ones the user removed or cleared, kept out until Windows stops listing them.
         let mut gone: HashSet<u32> = HashSet::new();
         // Still to be done, if the look right after it fails.
         let (mut cleared, mut forced) = (false, false);
         let mut looks = Looks::default();
-        let mut pause = Duration::from_millis(1500);
+        let mut pause = TURN;
         loop {
             // The change event only works for packaged apps, so look every now and then. Every notification
             // there is costs several calls into another process, so ask first whether anything was written.
-            match rx.recv_timeout(pause) {
+            match rx.recv_timeout(if listing.is_some() { SOON } else { pause }) {
                 Ok(Cmd::Remove(id)) => {
                     let _ = l.RemoveNotification(id);
                     gone.insert(id);
                     forced = true;
+                    listing = None;
                     looks.again();
                 }
                 Ok(Cmd::Clear) => {
+                    gone.extend(last.iter().map(|n| n.id));
                     (cleared, forced) = (true, true);
+                    listing = None;
                     looks.again();
                 }
-                Ok(Cmd::Look) => looks.again(),
-                Ok(Cmd::Seen(on)) => pause = Duration::from_millis(if on { 1500 } else { 30_000 }),
+                Ok(Cmd::Look) => {
+                    checked = None;
+                    looks.again();
+                }
+                Ok(Cmd::Seen(on)) => pause = if on { TURN } else { Duration::from_secs(30) },
                 Err(RecvTimeoutError::Timeout) => {}
                 Err(_) => break,
             }
-            // Before the look: what is written during it counts for the next one.
-            if !looks.due(stamp()) {
-                continue;
+            // Before the look: what is written during it counts for the next one. Making the list writes something
+            // too, so the stamp alone would have us look forever.
+            let mark = stamp();
+            if mark.is_none() || mark != checked {
+                (there, checked) = (written(), mark);
             }
-            if !allowed(l.GetAccessStatus()) {
+            if listing.is_none() {
+                if !looks.due(there.clone()) {
+                    continue;
+                }
+                if !allowed(l.GetAccessStatus()) {
+                    looks.again();
+                    continue;
+                }
+            }
+            // Windows takes its time to list them all, seconds when there are many. What is new is written down at once.
+            let newer: Vec<u32> = there.iter().flatten().copied().filter(|i| *i > top).collect();
+            top = newer.last().copied().unwrap_or(top);
+            if let Some(s) = seen.as_mut().filter(|_| !newer.is_empty()) {
+                let mut fresh = read(&newer, &last).unwrap_or_default();
+                fresh.retain(|n| (!n.title.is_empty() || !n.body.is_empty()) && s.insert(n.id));
+                if !fresh.is_empty() {
+                    let new: Vec<u32> = fresh.iter().map(|n| n.id).collect();
+                    early.extend(&new);
+                    last.append(&mut fresh);
+                    last.retain(|n| !gone.contains(&n.id));
+                    last.sort_by_key(|n| std::cmp::Reverse((n.at, n.id)));
+                    post(Event::All(last.clone(), new));
+                    // A list from before that would not have them.
+                    listing = None;
+                }
+            }
+            let Some(l) = listing.take().or_else(|| l.GetNotificationsAsync(NotificationKinds::Toast).ok()) else {
                 looks.again();
                 continue;
+            };
+            // 0 is "started".
+            if l.Status().is_ok_and(|s| s.0 == 0) {
+                listing = Some(l);
+                continue;
             }
-            let Ok(list) = l.GetNotificationsAsync(NotificationKinds::Toast).and_then(|a| a.join()) else {
+            let Ok(list) = l.GetResults() else {
                 looks.again();
                 continue;
             };
@@ -178,7 +232,7 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
             }
             still_gone(&mut gone, &ids, cleared);
             cleared = false;
-            if !forced && seen.is_some() && ids.len() == looked.len() && ids.iter().all(|i| looked.contains(i)) {
+            if !forced && early.is_empty() && seen.is_some() && ids.len() == looked.len() && ids.iter().all(|i| looked.contains(i)) {
                 continue;
             }
             let mut now = match read(&ids, &last) {
@@ -202,11 +256,13 @@ pub fn start(post: Post<Event>) -> Sender<Cmd> {
             now.retain(|n| !n.title.is_empty() || !n.body.is_empty());
             // Leave out the ones the user got rid of, so a closed panel stays cleared.
             now.retain(|n| !gone.contains(&n.id));
-            now.sort_by_key(|n| std::cmp::Reverse(n.at));
+            now.sort_by_key(|n| std::cmp::Reverse((n.at, n.id)));
             let ids: HashSet<u32> = now.iter().map(|n| n.id).collect();
             // What was there before we started is not news.
             let new = seen.as_ref().map_or(vec![], |s| ids.difference(s).copied().collect());
-            seen = Some(ids);
+            // One that is gone again before it was ever in the list has to go here too.
+            early.retain(|i| !ids.contains(i) && there.as_ref().is_none_or(|t| t.contains(i)));
+            seen = Some(&ids | &early);
             if now != last {
                 last = now.clone();
                 post(Event::All(now, new));

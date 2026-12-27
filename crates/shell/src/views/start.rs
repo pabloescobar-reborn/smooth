@@ -51,6 +51,24 @@ fn searching(st: &State) -> bool {
     !st.draft(Field::Search).trim().is_empty()
 }
 
+fn account_name<'a>(nickname: &'a str, windows_name: &'a str) -> &'a str {
+    let nickname = nickname.trim();
+    if nickname.is_empty() {
+        windows_name
+    } else {
+        nickname
+    }
+}
+
+#[test]
+fn start_prefers_the_nickname_and_falls_back_when_cleared() {
+    assert_eq!(account_name("  River Fox  ", "Ada Nowak"), "River Fox");
+    assert_eq!(account_name("Łucja", ""), "Łucja");
+    assert_eq!(account_name("  \t", "Ada Nowak"), "Ada Nowak");
+    assert_eq!(account_name("", "Ada Nowak"), "Ada Nowak");
+    assert_eq!(account_name("", ""), "");
+}
+
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     // It stands on the dock.
     let room = ctx.h - crate::layout::strip(st, Edge::Bottom) - 24.0;
@@ -138,7 +156,7 @@ fn tiles(ui: &mut Ui) {
 /// Whose computer this is and how to leave. Returns the room in between, for what was used last.
 fn me(ui: &mut Ui, mut a: Rect) -> Rect {
     let (st, c, who) = (ui.st, ui.c, &ui.st.me);
-    let name = if st.user.is_empty() { &st.cfg.general.name } else { &st.user };
+    let name = account_name(&st.cfg.general.name, &st.user);
     let mut foot = a.cut_bottom(44.0);
     a.cut_bottom(10.0);
     let machine = if who.computer.is_empty() { who.login.clone() } else { format!("{} · {}", who.login, who.computer) };

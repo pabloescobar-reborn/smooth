@@ -762,3 +762,5 @@ Adds a Recycle Bin button at the end of the apps island = Dodaje przycisk Kosza 
 Recycle Bin = Kosz
 Empty Recycle Bin = Opróżnij Kosz
 Moved to Recycle Bin = Przeniesiono do Kosza
+Volume mixer = Mikser głośności
+is listening = słucha

@@ -306,7 +306,7 @@ impl Machine {
             return Verdict { swallow: true, mask: false, key: down.then_some(Key::Switch(self.shift)) };
         }
         // Ctrl+Esc is the standard Windows fallback for Start; Ctrl+Shift+Esc stays Task Manager.
-        if on.win && v == VK_ESCAPE && !self.win && !self.alt && !self.shift && (self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize]) {
+        if (on.win || on.win_only) && v == VK_ESCAPE && !self.win && !self.alt && !self.shift && (self.down[VK_LCONTROL.0 as usize] || self.down[VK_RCONTROL.0 as usize]) {
             return Verdict { swallow: true, mask: false, key: (down && !was).then_some(Key::Win) };
         }
         if on.switching && self.alt {
@@ -830,6 +830,13 @@ mod tests {
         assert_eq!(v[1], Verdict { swallow: true, mask: false, key: Some(Key::Win) });
         assert_eq!(v[2], Verdict { swallow: true, ..Default::default() }, "holding the key does not repeat");
         assert!(v[3].swallow && !v[4].swallow);
+        // During a game too, where only Win alone is ours.
+        let game = On { win_only: true, win: false, alt_tab: false, volume: false, clips: false, notes: false, switching: false, deaf: false };
+        let v = run(&mut Machine::default(), &game, &[(CTRL, true), (ESC, true), (ESC, false), (CTRL, false)]);
+        assert_eq!(v[1], Verdict { swallow: true, mask: false, key: Some(Key::Win) });
+        assert!(v[2].swallow && !v[3].swallow);
+        let v = run(&mut Machine::default(), &game, &[(CTRL, true), (VK_LSHIFT.0, true), (ESC, true), (ESC, false)]);
+        assert!(v.iter().all(|v| *v == Verdict::default()));
         // Ctrl+Shift+Esc stays Task Manager, and handing Win back to Windows leaves Ctrl+Esc alone.
         let v = run(&mut Machine::default(), &ALL, &[(CTRL, true), (VK_LSHIFT.0, true), (ESC, true), (ESC, false)]);
         assert!(v.iter().all(|v| *v == Verdict::default()));

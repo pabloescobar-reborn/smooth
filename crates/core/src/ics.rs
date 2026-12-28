@@ -7,6 +7,8 @@ use std::collections::{BinaryHeap, HashSet};
 const EVENTS: usize = 20_000;
 const TITLE: usize = 300;
 const PLACE: usize = 1000;
+/// Nothing lasts longer than a hundred years, in seconds.
+const LONGEST: i64 = 36_525 * DAY;
 /// How many times all the rules of a calendar may be asked for their next day.
 const STEPS: u32 = 2_000_000;
 const ZONE_STEPS: u32 = 400_000;
@@ -152,7 +154,12 @@ fn stamp(v: &str, to_local: &dyn Fn(i64) -> i64) -> Option<(i64, bool)> {
     if v.len() < 15 {
         return Some((d.days() * DAY, true));
     }
-    let t = d.days() * DAY + n(9, 11)? * 3600 + n(11, 13)? * 60 + n(13, 15)?;
+    // Some write midnight as 24:00, and there are seconds with the number 60.
+    let (h, m, s) = (n(9, 11)?, n(11, 13)?, n(13, 15)?);
+    if !(0..=24).contains(&h) || !(0..60).contains(&m) || !(0..=60).contains(&s) {
+        return None;
+    }
+    let t = d.days() * DAY + h * 3600 + m * 60 + s;
     Some((if v.ends_with('Z') { to_local(t) } else { t }, false))
 }
 
@@ -181,7 +188,7 @@ fn length(v: &str) -> Option<i64> {
         num.clear();
         any = true;
     }
-    (any && num.is_empty()).then_some(total)
+    (any && num.is_empty()).then_some(total.min(LONGEST))
 }
 
 /// Whether this is a calendar with nothing missing at its end, as after a connection that broke off.
@@ -662,6 +669,19 @@ mod tests {
         for bad in ["P1M", "PT", "P", "-PT1H", "PT1H5", "PTXH"] {
             assert_eq!(len(&format!("DTSTART:20261222T090000\r\nDURATION:{bad}")), [0], "{bad}");
         }
+    }
+    #[test]
+    fn times_that_do_not_exist() {
+        let at = |t: &str| list(&format!("BEGIN:VEVENT\nSUMMARY:x\nDTSTART:20261222T{t}\nEND:VEVENT"), Date::new(2026, 12, 20), 10).into_iter().map(|e| e.1).collect::<Vec<_>>();
+        assert_eq!(at("093000"), ["2026-12-22 9:30"]);
+        assert_eq!(at("240000"), ["2026-12-23 0:00"], "midnight, the way some write it");
+        for bad in ["250000", "097500", "093099", "-10000", "09-100"] {
+            assert!(at(bad).is_empty(), "{bad}");
+        }
+        // Nor does anything last for all time.
+        let forever = format!("BEGIN:VEVENT\nDTSTART:20261222T090000\nDURATION:PT{}S\nEND:VEVENT", i64::MAX);
+        let e = events(&forever, Date::new(2026, 12, 20), Date::new(2026, 12, 31), &|u| u);
+        assert_eq!(e.iter().map(|e| e.end - e.start).collect::<Vec<_>>(), [LONGEST]);
     }
     #[test]
     fn garbage_is_harmless() {

@@ -545,16 +545,32 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
         }
     });
 }
+/// A page that was asked for before.
+struct Page {
+    url: String,
+    text: String,
+    /// When it came. `None` while somebody is still waiting for it.
+    at: Option<Instant>,
+}
 /// A page, asked for at most every five minutes.
 fn fetched(url: &str) -> String {
-    static KEPT: Mutex<Vec<(String, Instant, String)>> = Mutex::new(vec![]);
-    let mut kept = KEPT.lock().unwrap();
-    if let Some(k) = kept.iter().find(|k| k.0 == url && k.1.elapsed().as_secs() < 290) {
-        return k.2.clone();
+    static KEPT: Mutex<Vec<Page>> = Mutex::new(vec![]);
+    kept(&KEPT, url, || os::web::get(url).unwrap_or_default())
+}
+/// Nobody waits for a page that somebody else is fetching: a server may take very long, and the other limits have nothing to do with it.
+fn kept(pages: &Mutex<Vec<Page>>, url: &str, get: impl FnOnce() -> String) -> String {
+    {
+        let mut pages = pages.lock().unwrap();
+        match pages.iter_mut().find(|p| p.url == url) {
+            Some(p) if p.at.is_none_or(|t| t.elapsed().as_secs() < 290) => return p.text.clone(),
+            Some(p) => p.at = None,
+            None => pages.push(Page { url: url.into(), text: String::new(), at: None }),
+        }
     }
-    let text = os::web::get(url).unwrap_or_default();
-    kept.retain(|k| k.0 != url);
-    kept.push((url.into(), Instant::now(), text.clone()));
+    let text = get();
+    if let Some(p) = pages.lock().unwrap().iter_mut().find(|p| p.url == url) {
+        (p.text, p.at) = (text.clone(), Some(Instant::now()));
+    }
     text
 }
 type Dated = (std::time::SystemTime, PathBuf);
@@ -696,5 +712,25 @@ mod tests {
         assert_eq!(found, Some(expected));
 
         let _ = std::fs::remove_dir_all(&base);
+    }
+    #[test]
+    fn a_slow_server_holds_up_nobody_else() {
+        let pages = Mutex::new(vec![]);
+        kept(&pages, "slow", || {
+            // While this one is still on its way.
+            assert_eq!(kept(&pages, "quick", || "b".into()), "b");
+            assert_eq!(kept(&pages, "slow", || unreachable!("asked for twice")), "");
+            "a".into()
+        });
+        for (url, text) in [("slow", "a"), ("quick", "b")] {
+            assert_eq!(kept(&pages, url, || unreachable!("asked for again too soon")), text);
+        }
+        // Once it is old it is fetched again, and until then the last answer counts.
+        pages.lock().unwrap()[0].at = Instant::now().checked_sub(std::time::Duration::from_secs(300));
+        let text = kept(&pages, "slow", || {
+            assert_eq!(kept(&pages, "slow", || unreachable!("asked for twice")), "a");
+            "c".into()
+        });
+        assert_eq!(text, "c");
     }
 }

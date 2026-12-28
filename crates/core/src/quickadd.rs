@@ -343,8 +343,15 @@ pub fn parse(text: &str, today: Date, page: Date) -> Option<Entry> {
 }
 fn read(say: Say, text: &str, today: Date, page: Date) -> Option<Entry> {
     let mut text = text.to_string();
-    if let Some(w) = say.iter().find(|w| w.no_spaces) {
-        text = narrow(&text).split_whitespace().map(|p| apart(w, p) + " ").collect();
+    // Somebody may write Chinese and Japanese. What the words of one do not take apart is left for the other.
+    let close: Vec<_> = say.iter().filter(|w| w.no_spaces).collect();
+    if !close.is_empty() {
+        let split = |p: &str| {
+            // They share some words, but only Japanese has these letters, and particles.
+            let kana = p.contains(|c| ('\u{3040}'..='\u{30ff}').contains(&c)) && close.iter().any(|w| !w.particles.is_empty());
+            close.iter().filter(|w| !kana || !w.particles.is_empty()).map(|w| apart(w, p)).find(|t| t != p).unwrap_or(p.into())
+        };
+        text = narrow(&text).split_whitespace().map(|p| split(p) + " ").collect();
     }
     let toks: Vec<&str> = text.split_whitespace().collect();
     let low: Vec<String> = toks.iter().map(|t| t.trim_matches([',', ';']).to_lowercase()).collect();
@@ -726,6 +733,14 @@ mod tests {
             (got != (*title, day.to_string(), *time)).then(|| format!("{code}: {text} -> {got:?}"))
         });
         assert_eq!(wrong.collect::<Vec<_>>(), Vec::<String>::new());
+    }
+    #[test]
+    fn chinese_and_japanese_side_by_side() {
+        let t = Date::new(2026, 12, 24);
+        let p = |s: &str| read(&say(&["en", "ja", "zh-cn"]), s, t, t).map(|e| (e.title, e.day.days() - t.days(), e.minutes)).unwrap();
+        assert_eq!(p("明天下午3点看牙医"), ("看牙医".into(), 1, Some(900)));
+        assert_eq!(p("明日の15時に歯医者"), ("歯医者".into(), 1, Some(900)));
+        assert_eq!(p("今日中に返事"), ("今日中に返事".into(), 0, None), "by the end of today, which is no day to put it on");
     }
     #[test]
     fn a_page_of_another_day() {

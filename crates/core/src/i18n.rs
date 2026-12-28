@@ -280,6 +280,10 @@ impl Locale {
     pub fn words(&self) -> &Words {
         &self.head().words
     }
+    #[cfg(test)]
+    pub fn text(&self, en: &'static str) -> &'static str {
+        self.texts().one.get(en).copied().unwrap_or(en)
+    }
     /// In its own language, as the list of languages shows it.
     pub fn name(&self) -> &'static str {
         self.head().name

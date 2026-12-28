@@ -289,6 +289,9 @@ impl App {
         }
         if wins::foreground() != p.to {
             p.there = None;
+        } else if keys::pasting_by_hand() {
+            // The user was quicker. It is on the clipboard already, so pressing it again would paste it twice.
+            return;
         } else if !keys::busy() {
             // The window needs a moment to give the keyboard to the field that had it.
             if p.there.get_or_insert_with(Instant::now).elapsed() >= Duration::from_millis(30) {

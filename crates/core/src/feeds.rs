@@ -120,6 +120,12 @@ pub fn calendar(typed: &str) -> Option<String> {
     (secure && !rest.is_empty()).then(|| format!("https://{rest}"))
 }
 
+/// A username, @mention or pasted GitHub profile address.
+pub fn github_user(text: &str) -> &str {
+    let path = text.split_once(['?', '#']).map_or(text, |(path, _)| path);
+    path.trim_end_matches('/').rsplit(['/', '@']).next().unwrap_or("")
+}
+
 /// The public contributions calendar of a GitHub profile: `(date, level 0-4, count)`, oldest first.
 pub fn contributions(html: &str) -> Vec<(Date, u8, u32)> {
     let attr = |tag: &str, k: &str| -> Option<String> {
@@ -233,6 +239,12 @@ mod tests {
             let old = data["current"][field].take();
             assert!(weather(&data.to_string()).is_none(), "{field}");
             data["current"][field] = old;
+        }
+    }
+    #[test]
+    fn reads_github_user() {
+        for input in ["ada", "@ada", "https://github.com/ada/", "https://github.com/ada?tab=repositories", "https://github.com/ada/#readme", "https://github.com/ada?tab=repositories&q=org/repo"] {
+            assert_eq!(github_user(input), "ada", "{input}");
         }
     }
     #[test]

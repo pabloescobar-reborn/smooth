@@ -644,16 +644,26 @@ fn codex(root: PathBuf, since: Option<i64>) -> Option<Plan> {
     let days = newest(&root).into_iter().take(2).flat_map(|y| newest(&y).into_iter().take(2)).flat_map(|m| newest(&m).into_iter().take(4));
     let mut files: Vec<_> = days.take(6).flat_map(|d| newest(&d)).filter_map(|f| Some((age(&f)?, f))).collect();
     files.sort_by_key(|f| std::cmp::Reverse(f.0));
-    files.truncate(5);
-    usage::newest_codex(&files, since, |f| {
+    files.truncate(12);
+    // Nothing has to be read again while none of them has grown.
+    type Seen = (Option<i64>, Vec<(PathBuf, u64)>);
+    static KEPT: Mutex<Option<(Seen, Option<Plan>)>> = Mutex::new(None);
+    let seen = (since, files.iter().map(|(_, f)| (f.clone(), f.metadata().map_or(0, |m| m.len()))).collect());
+    let mut kept = KEPT.lock().unwrap();
+    if let Some((_, plan)) = kept.as_ref().filter(|k| k.0 == seen) {
+        return plan.clone();
+    }
+    let plan = usage::newest_codex(&files, since, |f| {
         // The limits are repeated all the time, so the end of the file is enough.
         let mut f = std::fs::File::open(f).ok()?;
         let len = f.metadata().ok()?.len();
         f.seek(SeekFrom::Start(len.saturating_sub(512 << 10))).ok()?;
         let mut b = vec![];
-        f.read_to_end(&mut b).ok()?;
+        f.take(512 << 10).read_to_end(&mut b).ok()?;
         Some(b)
-    })
+    });
+    *kept = Some((seen, plan.clone()));
+    plan
 }
 
 /// `screens`: the ones that need a blurred picture, as id, x, y, width, height.

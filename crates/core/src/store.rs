@@ -15,8 +15,14 @@ pub fn read(path: &Path) -> Option<String> {
         match std::fs::read(path) {
             Ok(b) => {
                 if let Some(b) = b.strip_prefix(&[0xff, 0xfe]) {
-                    // What Notepad calls Unicode.
-                    return Some(String::from_utf16_lossy(&b.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).collect::<Vec<_>>()));
+                    // What Notepad calls Unicode. Keep the original before any lossy recovery, as for UTF-8.
+                    let (pairs, tail) = b.as_chunks::<2>();
+                    let units: Vec<_> = pairs.iter().map(|c| u16::from_le_bytes(*c)).collect();
+                    let text = String::from_utf16(&units);
+                    if !tail.is_empty() || text.is_err() {
+                        let _ = std::fs::copy(path, path.with_extension("bad"));
+                    }
+                    return Some(text.unwrap_or_else(|_| String::from_utf16_lossy(&units)));
                 }
                 let b = b.strip_prefix(&[0xef, 0xbb, 0xbf]).unwrap_or(&b);
                 if std::str::from_utf8(b).is_err() {
@@ -246,6 +252,36 @@ mod tests {
         }
         let _ = std::fs::remove_file(&p);
         let _ = std::fs::remove_file(&bad);
+    }
+    fn utf16(units: &[u16]) -> Vec<u8> {
+        let mut bytes = vec![0xff, 0xfe];
+        bytes.extend(units.iter().flat_map(|u| u.to_le_bytes()));
+        bytes
+    }
+    #[test]
+    fn odd_utf16_byte_is_kept_before_the_next_save() {
+        let p = std::env::temp_dir().join(format!("smooth-odd-utf16-{}.json", std::process::id()));
+        let bad = p.with_extension("bad");
+        let mut bytes = utf16(&"[1,2]".encode_utf16().collect::<Vec<_>>());
+        bytes.push(0xff);
+        std::fs::write(&p, &bytes).unwrap();
+        assert_eq!(load::<Vec<i32>>(&p), [1, 2]);
+        save(&p, &vec![3]).unwrap();
+        assert_eq!(std::fs::read(&bad).unwrap(), bytes);
+        std::fs::remove_file(p).unwrap();
+        std::fs::remove_file(bad).unwrap();
+    }
+    #[test]
+    fn unpaired_utf16_surrogate_is_kept_before_the_next_save() {
+        let p = std::env::temp_dir().join(format!("smooth-surrogate-utf16-{}.json", std::process::id()));
+        let bad = p.with_extension("bad");
+        let bytes = utf16(&[b'[' as u16, b'"' as u16, 0xd800, b'"' as u16, b']' as u16]);
+        std::fs::write(&p, &bytes).unwrap();
+        assert_eq!(load::<Vec<String>>(&p), ["\u{fffd}"]);
+        save(&p, &vec!["kept"]).unwrap();
+        assert_eq!(std::fs::read(&bad).unwrap(), bytes);
+        std::fs::remove_file(p).unwrap();
+        std::fs::remove_file(bad).unwrap();
     }
     #[test]
     fn screen_time() {

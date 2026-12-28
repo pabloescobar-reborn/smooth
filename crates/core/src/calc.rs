@@ -95,7 +95,7 @@ impl P {
                 -1.0
             } else {
                 self.depth -= 1;
-                return Some(v);
+                return v.is_finite().then_some(v);
             };
             from = self.i;
             let mut by = self.product()?;
@@ -128,7 +128,7 @@ impl P {
             } else if self.peek() == Some('(') {
                 v *= self.unary()?
             } else {
-                return Some(v);
+                return v.is_finite().then_some(v);
             }
         }
     }
@@ -142,7 +142,7 @@ impl P {
         Some(if neg { -v } else { v })
     }
     fn power(&mut self) -> Option<f64> {
-        let mut b = self.atom()?;
+        let mut b = self.atom().filter(|v| v.is_finite())?;
         while self.eat('%') {
             b /= 100.0;
         }
@@ -154,7 +154,7 @@ impl P {
             b = b.powf(self.unary()?);
             self.depth -= 1;
         }
-        Some(b)
+        b.is_finite().then_some(b)
     }
     fn atom(&mut self) -> Option<f64> {
         if self.eat('(') {
@@ -247,6 +247,14 @@ mod tests {
         for bad in ["7 11", "2026 12", "10 000", "2 3*4", "4*2 3", "1.5 000+1", "1000 000+1"] {
             assert_eq!(eval(bad, false), None, "{bad}");
         }
+    }
+    #[test]
+    fn invalid_intermediate_results_cannot_become_answers() {
+        for bad in ["1/(1/0)", "sqrt(-1)^0", "1/ln(0)", "1/(10^400)", "1/(10^200*10^200)"] {
+            assert_eq!(eval(bad, false), None, "{bad}");
+        }
+        assert_eq!(eval("1/(1/2)", false), Some(2.0));
+        assert_eq!(eval("(-1)^0", false), Some(1.0));
     }
     #[test]
     fn commas() {

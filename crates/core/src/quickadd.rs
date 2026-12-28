@@ -120,6 +120,8 @@ fn time_at(say: Say, low: &[String], at: usize) -> Option<(i64, usize, bool)> {
             i += 1;
         }
     }
+    // In front of a mere number "am" is an ordinary word: "Arzt am 3 Mai", "I am 5 minutes late".
+    let before = before.filter(|_| t.sure || low[at] != "am");
     let after = half(i).filter(|_| before.is_none() && t.pm.is_none());
     i += after.map_or(0, |h| h.1);
     t.pm = t.pm.or(before.or(after).map(|h| h.0));
@@ -568,6 +570,14 @@ mod tests {
             ("de", "Zahnarzt morgen um 15 Uhr", "Zahnarzt", 1, Some(900)),
             ("de", "Zahnarzt übermorgen 15 Uhr 30", "Zahnarzt", 2, Some(930)),
             ("de", "Essen am Samstag 12.30 Uhr", "Essen", 2, Some(750)),
+            ("de", "Arzt am 3 Mai", "Arzt am 3 Mai", 0, None),
+            ("de", "Am 3. Mai zum Arzt", "Am 3. Mai zum Arzt", 0, None),
+            ("de", "Am 3 Aufgaben arbeiten morgen", "Am 3 Aufgaben arbeiten", 1, None),
+            ("de", "Say I am 5 minutes late", "Say I am 5 minutes late", 0, None),
+            ("de", "Zahnarzt morgen 10 am", "Zahnarzt", 1, Some(600)),
+            ("ko", "치과 PM 3시", "치과", 0, Some(900)),
+            ("ko", "치과 AM 12:00", "치과", 0, Some(0)),
+            ("ja", "PM 3:00 歯医者", "歯医者", 0, Some(900)),
             ("de", "Kino Sa 20 Uhr", "Kino", 2, Some(1200)),
             ("de", "Was tun", "Was tun", 0, None),
             ("fr", "Dentiste demain à 15h30", "Dentiste", 1, Some(930)),

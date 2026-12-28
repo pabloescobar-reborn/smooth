@@ -51,6 +51,9 @@ A window that went through that stays black with the charger back in, while a ne
 The live backdrop shows what is behind the *window*, never the glass below in the same window. So a menu, which opens over panels, has a second
 blur between backdrop and tint that takes care of those (`Glass::over`).
 
+Windows draws a live backdrop again only where something in front of it changes. After a panel has closed, the islands could stay grey until the
+pointer passed over them, so they get a veil too faint to see for a moment (`Glass::freshen`).
+
 ## Movement
 
 `motion` describes springs by angular frequency and damping, and keeps an exact model of each one that runs. When a movement is

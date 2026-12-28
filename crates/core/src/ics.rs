@@ -208,9 +208,27 @@ pub fn whole(text: &str) -> bool {
     text.rfind("BEGIN:VCALENDAR").is_some_and(|at| text[at..].contains("\nEND:VCALENDAR"))
 }
 
+/// The lines of a calendar: the long ones put together again, and what begins or ends a part in capitals.
+fn unfold(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for line in text.lines() {
+        if let Some(rest) = line.strip_prefix([' ', '\t']) {
+            out.push_str(rest);
+            continue;
+        }
+        out.push('\n');
+        let from = out.len();
+        out.push_str(line);
+        if ["BEGIN:", "END:"].iter().any(|p| line.get(..p.len()).is_some_and(|l| l.eq_ignore_ascii_case(p))) {
+            out[from..].make_ascii_uppercase();
+        }
+    }
+    out
+}
+
 /// Everything touching `from..to` (days, `to` excluded). `to_local` turns UTC seconds into local ones.
 pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -> Vec<Event> {
-    let unfolded = text.replace("\r\n", "\n").replace("\n ", "").replace("\n\t", "");
+    let unfolded = unfold(text);
     let (lo, hi) = (from.days() * DAY, to.days() * DAY);
     // No two clocks in the world are further apart.
     const APART: i64 = 2 * DAY;
@@ -498,6 +516,15 @@ mod tests {
             let next = "BEGIN:VEVENT\nSUMMARY:Lunch\nDTSTART:20261224T120000\nEND:VEVENT";
             let r = list(&format!("{first}\n{next}"), Date::new(2026, 12, 24), 1);
             assert_eq!(r, [("Lunch".to_string(), "2026-12-24 12:00".to_string())]);
+        }
+    }
+    #[test]
+    fn parts_in_any_capitals() {
+        for write in [str::to_uppercase as fn(&str) -> String, str::to_lowercase] {
+            let zone = NEW_YORK.lines().map(|l| if l.starts_with("BEGIN") || l.starts_with("END") { write(l) } else { l.into() }).collect::<Vec<_>>().join("\n");
+            let event = "SUMMARY:x\nDTSTART;TZID=America/New_York:20261207T093000";
+            let r = list(&format!("{zone}\n{}\n{event}\n{}", write("Begin:VEvent"), write("End:VEvent")), Date::new(2026, 12, 7), 1);
+            assert_eq!(r, [("x".to_string(), "2026-12-07 15:30".to_string())]);
         }
     }
     #[test]

@@ -2610,7 +2610,12 @@ impl App {
     }
     fn tray(&mut self, e: tray::Event) {
         match e {
-            tray::Event::Icons(v) => {
+            tray::Event::Icons(mut v) => {
+                // Without words of its own, an icon goes by the name of its program.
+                for i in v.iter_mut().filter(|i| i.available() && i.tip.trim().is_empty()) {
+                    let id = self.st.app_of(util::process_path(tray::owner_pid(i)).unwrap_or_default());
+                    i.tip = self.st.app_name(&id);
+                }
                 let mut icons = self.st.icons.borrow_mut();
                 icons.retain(|k, _| !k.starts_with("tray:"));
                 for (i, t) in v.iter().enumerate() {

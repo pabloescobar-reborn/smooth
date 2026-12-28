@@ -460,9 +460,12 @@ fn length(say: Say, text: &str) -> Option<i64> {
         Some(())
     };
     let mut last = ' ';
-    for c in t.chars() {
+    let mut chars = t.chars().peekable();
+    while let Some(c) = chars.next() {
         let before = std::mem::replace(&mut last, c);
-        if c.is_ascii_digit() {
+        // A fraction can start a number (".5h", "1h .5m"), but the comma in "1h,30m" separates units.
+        let fraction = matches!(c, '.' | ',') && before.is_whitespace() && chars.peek().is_some_and(char::is_ascii_digit);
+        if c.is_ascii_digit() || fraction {
             if !unit.is_empty() {
                 flush(&mut num, &mut unit)?;
             } else if !num.is_empty() && before.is_whitespace() {
@@ -758,12 +761,17 @@ mod tests {
             ("5/10m", 0),
             ("1 30m", 0),
             ("1h, 30m", 5400),
+            ("5m.", 300),
+            ("1h,30m", 5400),
+            ("1h .5m", 3630),
+            (",5 min", 30),
             ("5 m", 300),
             ("5m!", 300),
         ] {
             assert_eq!(length(&some(), s).unwrap_or(0), v, "{s}");
         }
         for (s, v) in [
+            ("timer .5h", 1800),
             ("Timer 10 Minuten", 600),
             ("minuteur 1h 30min", 5400),
             ("计时10分钟", 600),

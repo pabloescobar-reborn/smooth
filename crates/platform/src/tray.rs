@@ -59,7 +59,7 @@ impl Icon {
         if guid != 0 {
             self.guid == guid
         } else {
-            self.hwnd == hwnd && self.uid == uid
+            self.guid == 0 && self.hwnd == hwnd && self.uid == uid
         }
     }
 }
@@ -158,7 +158,10 @@ const SETVERSION: u32 = 4;
 fn apply(list: &mut Vec<Icon>, r: &Request, image: impl Fn(isize) -> Option<Pixels>, removed: impl FnOnce(Icon)) -> Option<bool> {
     let by_guid = r.flags & NIF_GUID.0 != 0 && r.guid != 0;
     let guid = if by_guid { r.guid } else { 0 };
-    let at = list.iter().position(|i| i.matches(guid, r.hwnd, r.uid));
+    // A program may have an icon named by GUID and one by number, with the same number in both. Only when a change fits none
+    // of them is it for the one whose GUID was left out this time.
+    let same = |i: &Icon| guid == 0 && r.what != ADD && (i.hwnd, i.uid) == (r.hwnd, r.uid);
+    let at = list.iter().position(|i| i.matches(guid, r.hwnd, r.uid)).or_else(|| list.iter().position(same));
     match r.what {
         DELETE => at.map(|i| {
             removed(list.remove(i));
@@ -788,6 +791,21 @@ mod tests {
         assert_eq!(go(&mut l, named(ADD, 67296, NIS_HIDDEN.0)), Some(true));
         assert_eq!(go(&mut l, named(MODIFY, 0, 0)), Some(true), "it comes out of hiding");
         assert_eq!((l.len(), l[0].hwnd, l[0].hidden), (1, 67296, false));
+    }
+    #[test]
+    fn an_icon_by_number_leaves_the_one_by_guid_alone() {
+        let mut l = vec![];
+        let go = |l: &mut Vec<Icon>, what: u32, guid: u128, tip: &str| {
+            let flags = NIF_TIP.0 | if guid != 0 { NIF_GUID.0 } else { 0 };
+            apply(l, &Request { guid, ..parse(&wire(what, 7, flags, tip)).unwrap() }, |_| None, drop)
+        };
+        go(&mut l, ADD, 5, "Named");
+        go(&mut l, MODIFY, 0, "Renamed");
+        assert_eq!((l.len(), l[0].tip.as_str()), (1, "Renamed"), "it left out the GUID");
+        go(&mut l, ADD, 0, "Numbered");
+        assert_eq!(l.len(), 2);
+        go(&mut l, DELETE, 0, "");
+        assert_eq!((l.len(), l[0].tip.as_str()), (1, "Renamed"));
     }
     #[test]
     fn ask_once_for_an_icon_that_went_to_explorer() {

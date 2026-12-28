@@ -735,10 +735,23 @@ impl Page {
             self.gone.push((self.above_stage.clone(), v, Instant::now() + out));
         }
         self.out.sprites = list;
+        // New ones came in on top.
+        self.raise_held()
+    }
+    fn raise_held(&self) -> Result<()> {
+        if let Some((holder, _)) = self.held.as_ref().and_then(|k| self.sprites.get(k)?.pic.as_ref()) {
+            let kids = self.above.Children()?;
+            kids.Remove(holder)?;
+            kids.InsertAtTop(holder)?;
+        }
         Ok(())
     }
-    /// Put a held sprite under the pointer.
-    pub fn carry(&self, key: &str, x: f32, k: f32) -> Result<()> {
+    /// Hold a sprite under the pointer, in front of the others.
+    pub fn carry(&mut self, key: &str, x: f32, k: f32) -> Result<()> {
+        if self.held.as_deref() != Some(key) {
+            self.held = Some(key.into());
+            self.raise_held()?;
+        }
         if let Some((l, s)) = self.sprites.get(key).and_then(|l| Some((l.pic.as_ref()?, &l.sprite))) {
             glide(&l.0, ((x - s.r.w / 2.0) * k).round(), (s.r.y * k).round(), None)?;
         }

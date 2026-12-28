@@ -436,6 +436,11 @@ pub struct Page {
     pub out: Out,
 }
 
+/// Live window pictures are drawn above our visuals, so a gliding ring would pass behind them.
+fn ring_spring(follow: Option<Spring>, has_thumbs: bool) -> Option<Spring> {
+    follow.filter(|_| !has_thumbs)
+}
+
 impl Page {
     fn new(cx: &Cx, glass: &Glass) -> Result<Page> {
         let c = &cx.gfx.compositor;
@@ -566,7 +571,8 @@ impl Page {
                     kids.InsertAtTop(&f.visual)?;
                     self.ring = Some(f);
                 }
-                self.ring.as_ref().unwrap().go(px(r, k), q * k, cx.motion.ring(), Duration::ZERO)?;
+                let spring = ring_spring(cx.motion.follow(), !self.out.thumbs.is_empty());
+                self.ring.as_ref().unwrap().go(px(r, k), q * k, spring, Duration::ZERO)?;
             }
             None => {
                 if let Some(f) = self.ring.take() {
@@ -1172,5 +1178,14 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn ring_skips_glide_when_live_thumbnails_are_present() {
+        let s = Some(Spring::new(18.0, 0.9));
+        assert_eq!(ring_spring(s, false), s);
+        assert_eq!(ring_spring(s, true), None);
+        assert_eq!(ring_spring(None, false), None);
+        assert_eq!(ring_spring(None, true), None);
     }
 }

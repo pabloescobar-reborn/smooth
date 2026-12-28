@@ -42,5 +42,5 @@ pub fn load(key: &str, window: Option<isize>) -> Option<Pixels> {
     }
     // Without an icon in the program Windows would only give a blank one.
     let own = window.filter(|_| ext == "exe" && !apps::has_icon(key)).and_then(wins::icon);
-    own.or_else(|| apps::icon(key, SIZE.load(Relaxed))).or_else(|| apps::sender_icon(key))
+    own.or_else(|| apps::icon(key, SIZE.load(Relaxed))).or_else(|| apps::sender_icon(key)).or_else(|| window.and_then(wins::icon))
 }

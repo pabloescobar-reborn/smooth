@@ -1500,12 +1500,15 @@ impl App {
                 if st.apps == v {
                     return;
                 }
-                let gone: Vec<String> = st.apps.iter().map(|a| a.id.clone()).filter(|id| !v.iter().any(|a| a.id == *id)).collect();
-                if !gone.is_empty() {
-                    let mut icons = st.icons.borrow_mut();
-                    for id in &gone {
-                        icons.remove(id);
-                    }
+                let gone = st.apps.iter().filter(|a| !v.iter().any(|b| b.id == a.id));
+                // Before Windows knew a new app there was at best the icon of its window to be had. The first list
+                // is no news, though: only what could not be found comes again.
+                let first = st.apps.is_empty();
+                let new = v.iter().filter(|a| !st.apps.iter().any(|b| b.id == a.id));
+                let new = new.filter(|a| !first || matches!(st.icons.borrow().get(&a.id), Some(None)));
+                let other: Vec<String> = gone.chain(new).map(|a| a.id.clone()).collect();
+                if !other.is_empty() {
+                    st.icons.borrow_mut().retain(|k, _| !other.contains(k));
                     self.dirty |= topic::ICONS;
                 }
                 st.apps = v;

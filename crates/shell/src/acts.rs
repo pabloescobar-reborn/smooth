@@ -631,7 +631,7 @@ impl App {
     fn app(&mut self, id: &str, monitor: isize) {
         let w = self.windows_of(id, monitor);
         let front = w.iter().position(|h| *h == self.st.active);
-        let away = front.is_some_and(|i| self.st.wins.iter().any(|x| x.hwnd == w[i] && x.minimized));
+        let away = front.is_some_and(|i| wins::minimized(w[i]));
         let Some(first) = w.first().copied() else {
             return self.launch(id.to_string(), false);
         };

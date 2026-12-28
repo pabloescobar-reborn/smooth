@@ -426,6 +426,10 @@ pub fn duration(text: &str) -> Option<i64> {
 }
 fn length(say: Say, text: &str) -> Option<i64> {
     let t = text.trim().to_lowercase();
+    // Reject negative lengths instead of losing a minus or reading "1:-30" as 30 seconds.
+    if t.contains(['-', '−']) {
+        return None;
+    }
     if let Ok(m) = t.parse::<i64>() {
         return (1..=1440).contains(&m).then(|| m * 60);
     }
@@ -724,6 +728,17 @@ mod tests {
         // Only the first day counts, also when it is today.
         assert_eq!(p("Today read the Monday report"), Some(("read the Monday report".into(), t)));
     }
+    #[test]
+    fn negative_durations_are_not_timers() {
+        for text in ["-5m", "1h -30m", "1h-30m", "1:-30", "-1:90", "−5m", "－5m"] {
+            assert_eq!(duration(text), None, "{text}");
+            assert_eq!(timer(&format!("timer {text}")), None, "{text}");
+        }
+        assert_eq!(duration("1h, 30m"), Some(5400));
+        assert_eq!(timer("timer 1.5h"), Some(5400));
+        assert_eq!(timer("timer 1:30"), Some(90));
+    }
+
     #[test]
     fn durations() {
         for (s, v) in [

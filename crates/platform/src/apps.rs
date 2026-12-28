@@ -241,7 +241,7 @@ fn steam_libs() -> Vec<PathBuf> {
     use smooth_core::feeds::vdf;
     let Some(root) = reg_text(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath") else { return vec![] };
     let mut libs = vec![PathBuf::from(&root)];
-    if let Ok(t) = std::fs::read_to_string(PathBuf::from(&root).join("steamapps/libraryfolders.vdf")) {
+    if let Some(t) = crate::util::read(PathBuf::from(&root).join("steamapps/libraryfolders.vdf")) {
         libs.extend(vdf(&t, "path").into_iter().map(PathBuf::from));
     }
     let mut seen = std::collections::HashSet::new();
@@ -259,7 +259,7 @@ pub fn steam() -> Vec<App> {
             if !(n.starts_with("appmanifest_") && n.ends_with(".acf")) {
                 continue;
             }
-            let Ok(t) = std::fs::read_to_string(f.path()) else { continue };
+            let Some(t) = crate::util::read(f.path()) else { continue };
             if let (Some(id), Some(name)) = (vdf(&t, "appid").first(), vdf(&t, "name").first()) {
                 if name.starts_with("Steamworks") || !seen.insert(id.to_string()) {
                     continue;

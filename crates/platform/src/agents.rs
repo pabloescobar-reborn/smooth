@@ -55,7 +55,7 @@ pub fn read(root: &Path) -> Option<Vec<Row>> {
 
 /// The address that shows a thread in T3 Code.
 pub fn link(root: &Path, thread: &str) -> Option<String> {
-    let env = std::fs::read_to_string(root.join(r"userdata\environment-id")).ok()?;
+    let env = crate::util::read(root.join(r"userdata\environment-id"))?;
     let e = smooth_core::search::encode;
     Some(format!("t3code://threads/{}/{}", e(env.trim()), e(thread)))
 }

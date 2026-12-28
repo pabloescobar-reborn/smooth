@@ -506,7 +506,7 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
         let claude = app.is_some();
         let mut all = vec![];
         if cfg.claude {
-            all.extend(std::fs::read_to_string(&f).ok().and_then(|t| usage::claude(&t, age(&f)?)));
+            all.extend(os::util::read(&f).and_then(|t| usage::claude(&t, age(&f)?)));
             all.extend(app.and_then(claude_app));
         }
         let home = cfg.codex.then(codex_home).flatten();
@@ -515,7 +515,7 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
             all.extend(codex(home.join("sessions"), codex_since));
         }
         let files = t3_files();
-        let mut t3: Vec<Plan> = files.iter().flatten().filter_map(|f| usage::t3(&std::fs::read_to_string(f).ok()?)).collect();
+        let mut t3: Vec<Plan> = files.iter().flatten().filter_map(|f| usage::t3(&os::util::read(f)?)).collect();
         // It reads all accounts together, so one that stayed behind was removed there.
         let newest = t3.iter().map(|p| p.seen).max().unwrap_or(0);
         t3.retain(|p| p.seen > newest - 86400);
@@ -526,7 +526,7 @@ pub fn limits(link: &Link, cfg: &smooth_core::config::Ai) {
         for s in &cfg.sources {
             let own = match s.starts_with("https://") {
                 true => usage::own(&fetched(s), s, os::util::now()),
-                false => std::fs::read_to_string(s).map(|t| usage::own(&t, s, age(s.as_ref()).unwrap_or(0))).unwrap_or_default(),
+                false => os::util::read(s).map(|t| usage::own(&t, s, age(s.as_ref()).unwrap_or(0))).unwrap_or_default(),
             };
             found.own.push(own.len());
             all.extend(own);
@@ -598,7 +598,7 @@ fn claude_app(f: Dated) -> Option<Plan> {
     static KEPT: Mutex<Option<(Dated, String)>> = Mutex::new(None);
     let mut kept = KEPT.lock().unwrap();
     if kept.as_ref().is_none_or(|k| k.0 != f) {
-        let text = std::fs::read_to_string(&f.1).ok()?;
+        let text = os::util::read(&f.1)?;
         *kept = Some((f, text));
     }
     usage::claude_app(&kept.as_ref()?.1, os::util::now())

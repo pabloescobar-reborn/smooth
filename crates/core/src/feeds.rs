@@ -85,10 +85,10 @@ pub fn weather(json: &str) -> Option<Weather> {
         .filter_map(|(i, t)| Some((Date::parse(t.as_str()?)?, f(&d["temperature_2m_min"][i]), f(&d["temperature_2m_max"][i]), sky(d["weather_code"][i].as_i64()?))))
         .collect();
     Some(Weather {
-        temp: f(&c["temperature_2m"]),
-        feels: f(&c["apparent_temperature"]),
-        wind: f(&c["wind_speed_10m"]),
-        humidity: f(&c["relative_humidity_2m"]),
+        temp: c["temperature_2m"].as_f64()? as f32,
+        feels: c["apparent_temperature"].as_f64()? as f32,
+        wind: c["wind_speed_10m"].as_f64()? as f32,
+        humidity: c["relative_humidity_2m"].as_f64()? as f32,
         sky: sky(c["weather_code"].as_i64()?),
         day: c["is_day"].as_i64() != Some(0),
         hours,
@@ -174,6 +174,20 @@ mod tests {
         .unwrap();
         assert_eq!((w.sky, w.hours.len(), w.hours[0].0, w.days[0].3), (Sky::Rain, 2, 11, Sky::Storm));
         assert!(weather("{}").is_none());
+    }
+    #[test]
+    fn a_missing_observation_is_not_a_zero_reading() {
+        let mut data = serde_json::json!({
+            "current": {"time": "2026-12-24T11:15", "weather_code": 0, "temperature_2m": 0, "apparent_temperature": 0, "wind_speed_10m": 0, "relative_humidity_2m": 80},
+            "hourly": {"time": []},
+            "daily": {"time": []}
+        });
+        assert_eq!(weather(&data.to_string()).unwrap().temp, 0.0);
+        for field in ["temperature_2m", "apparent_temperature", "wind_speed_10m", "relative_humidity_2m"] {
+            let old = data["current"][field].take();
+            assert!(weather(&data.to_string()).is_none(), "{field}");
+            data["current"][field] = old;
+        }
     }
     #[test]
     fn reads_contributions() {

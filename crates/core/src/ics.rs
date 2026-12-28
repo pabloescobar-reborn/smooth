@@ -5,6 +5,8 @@ use std::collections::{BinaryHeap, HashSet};
 /// More than anybody has, but a file from the internet can say anything: that ten thousand things happen every day,
 /// say, with a novel for a title.
 const EVENTS: usize = 20_000;
+/// How many entries of a calendar are looked at, besides those that are over.
+const ENTRIES: usize = 100_000;
 const TITLE: usize = 300;
 const PLACE: usize = 1000;
 /// Nothing lasts longer than a hundred years, in seconds.
@@ -38,6 +40,15 @@ struct Raw<'a> {
     recurrence_id: Option<i64>,
     uid: String,
     cancelled: bool,
+}
+
+impl Raw<'_> {
+    /// It was over before `t` and does not come again. Not so one that says something about a day of another.
+    fn over(&self, t: i64) -> bool {
+        let once = self.rule.is_empty() && self.more.is_empty() && self.recurrence_id.is_none();
+        let end = |start: i64| self.end.map_or(start + self.length.unwrap_or(DAY), |e| e.0.max(start));
+        once && self.start.is_none_or(|s| end(s.0) < t)
+    }
 }
 
 fn unescape(s: &str) -> String {
@@ -220,7 +231,8 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
         match (name.as_str(), val) {
             // An alarm that was never closed belongs to the event before.
             ("BEGIN", "VEVENT") => (cur, nested) = (Some(Raw::default()), 0),
-            ("END", "VEVENT") => raws.extend(cur.take()),
+            // Many years of appointments are mostly past ones.
+            ("END", "VEVENT") if raws.len() < ENTRIES => raws.extend(cur.take().filter(|r| !r.over(lo - APART))),
             ("BEGIN", _) if cur.is_some() => nested += 1,
             ("END", _) if cur.is_some() => nested = nested.saturating_sub(1),
             _ => {}
@@ -459,6 +471,13 @@ mod tests {
         assert_eq!(first.len(), 60);
         assert!(all.windows(2).all(|w| w[0].start <= w[1].start));
         assert!(Date::of(all[EVENTS - 1].start) < from.add(340));
+    }
+    #[test]
+    fn a_long_past_leaves_room_for_today() {
+        let event = |day: &str| format!("BEGIN:VEVENT\nSUMMARY:{day}\nDTSTART:{day}T100000\nEND:VEVENT\n");
+        let today = Date::new(2026, 12, 24);
+        let of = |many: &str| events(&(event(many).repeat(ENTRIES) + &event("20261224")), today, today.add(1), &|u| u).len();
+        assert_eq!((of("20161224"), of("20270101")), (1, 0));
     }
     #[test]
     fn signs_with_a_backslash() {

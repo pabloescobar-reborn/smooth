@@ -94,6 +94,10 @@ Each of these can be handed back to Windows in the settings.
 
 To show the bar on the main monitor alone, turn off *Settings → Bar → On every screen*.
 
+If a message shows twice, as a banner of Windows and in the pill, choose one of them under *Settings → Notifications*. To keep the pill,
+click *Open settings* beside *Windows shows its own banners too* and turn off the banners of that app, but leave its notifications in the
+notification center on: Smooth reads them there. To keep the banner, turn off *Show in the pill*.
+
 ## Your taskbar always comes back
 
 Replacing a part of the system is only acceptable if it can never leave you without one.

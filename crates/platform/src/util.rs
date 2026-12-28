@@ -492,6 +492,7 @@ pub mod session {
     use windows::Win32::System::Power::*;
     use windows::Win32::System::Shutdown::*;
     use windows::Win32::System::Threading::*;
+    use windows::Win32::UI::WindowsAndMessaging::*;
 
     pub fn lock() {
         unsafe {
@@ -515,9 +516,27 @@ pub mod session {
             r
         }
     }
+    /// Whether the computer sleeps in Modern Standby. Such a one refuses to be suspended: it sleeps as soon as its screens
+    /// are off.
+    fn modern_standby() -> bool {
+        let mut can = SYSTEM_POWER_CAPABILITIES::default();
+        unsafe { GetPwrCapabilities(&mut can) && can.AoAc && !can.SystemS3 }
+    }
     pub fn sleep() {
         let _ = allow();
-        std::thread::spawn(|| unsafe { SetSuspendState(false, false, false) });
+        std::thread::spawn(|| unsafe {
+            if !modern_standby() {
+                SetSuspendState(false, false, false);
+                return;
+            }
+            // The hand is still on the mouse, and moving it would switch the screens on again.
+            std::thread::sleep(std::time::Duration::from_millis(700));
+            // Any window that leaves the answer to Windows will do.
+            if let Ok(h) = CreateWindowExW(WINDOW_EX_STYLE(0), w!("STATIC"), None, WS_POPUP, 0, 0, 0, 0, None, None, None, None) {
+                SendMessageW(h, WM_SYSCOMMAND, Some(WPARAM(SC_MONITORPOWER as usize)), Some(LPARAM(2)));
+                let _ = DestroyWindow(h);
+            }
+        });
     }
     pub fn hibernate() {
         let _ = allow();

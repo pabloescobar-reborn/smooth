@@ -319,18 +319,26 @@ fn drawn(it: &IShellItem, px: i32) -> Option<Pixels> {
         let x: IExtractIconW = it.BindToHandler(None, &BHID_SFUIObject).ok()?;
         let (mut path, mut index, mut flags) = ([0u16; 1024], 0, 0);
         x.GetIconLocation(GIL_FORSHELL, &mut path, &mut index, &mut flags).ok()?;
-        let mut h = HICON::default();
         if flags & GIL_NOTFILENAME == 0 {
-            SHDefExtractIconW(PCWSTR(path.as_ptr()), index, 0, Some(&mut h), None, px as u32).ok().ok()?;
-        } else {
-            // Nothing comes back for a size the program does not have, and the usual way puts a frame around a small icon.
-            for s in [px, 128, 64, 48, 32] {
-                x.Extract(PCWSTR(path.as_ptr()), index as u32, Some(&mut h), None, s as u32).ok()?;
-                if !h.is_invalid() {
-                    break;
-                }
+            return in_file(PCWSTR(path.as_ptr()), index, px);
+        }
+        let mut h = HICON::default();
+        // Nothing comes back for a size the program does not have, and the usual way puts a frame around a small icon.
+        for s in [px, 128, 64, 48, 32] {
+            x.Extract(PCWSTR(path.as_ptr()), index as u32, Some(&mut h), None, s as u32).ok()?;
+            if !h.is_invalid() {
+                break;
             }
         }
+        let p = image::from_hicon(h);
+        let _ = DestroyIcon(h);
+        p
+    }
+}
+fn in_file(path: impl Param<PCWSTR>, index: i32, px: i32) -> Option<Pixels> {
+    unsafe {
+        let mut h = HICON::default();
+        SHDefExtractIconW(path, index, 0, Some(&mut h), None, px as u32).ok().ok()?;
         let p = image::from_hicon(h);
         let _ = DestroyIcon(h);
         p
@@ -405,6 +413,12 @@ pub fn sender_icon(id: &str) -> Option<Pixels> {
     image::load(&path, 128).ok()
 }
 fn steam_icon(app: &str, px: i32) -> Option<Pixels> {
+    // The picture in the library is a flat one, where the ground of the icon has become black.
+    let own = LISTS.into_iter().find_map(|(root, list)| reg_text(root, &format!(r"{list}\Steam App {app}"), "DisplayIcon"));
+    let own = own.filter(|f| Path::new(f).is_absolute() && f.to_lowercase().ends_with(".ico"));
+    if let Some(p) = own.and_then(|f| in_file(&HSTRING::from(f), 0, px)) {
+        return Some(image::trim(p));
+    }
     let root = PathBuf::from(reg_text(HKEY_CURRENT_USER, r"Software\Valve\Steam", "SteamPath")?);
     let dir = root.join("appcache/librarycache").join(app);
     // Newer Steam keeps the square icon under a hashed name.

@@ -146,7 +146,9 @@ fn moment(v: &Value) -> Option<i64> {
     let part = |r: std::ops::Range<usize>| s.get(r).and_then(|x| x.parse::<i64>().ok());
     let mut t = day.days() * DAY;
     if s.len() > 10 {
-        t += part(11..13)? * 3600 + part(14..16)? * 60 + part(17..19).unwrap_or(0);
+        // In 12:30+05:30 the digits at 17..19 belong to the offset.
+        let seconds = if s.as_bytes().get(16) == Some(&b':') { part(17..19)? } else { 0 };
+        t += part(11..13)? * 3600 + part(14..16)? * 60 + seconds;
     }
     // `+02:00` at the end.
     let zone = s.len().checked_sub(6).and_then(|i| s.get(i..)).filter(|z| s.len() > 19 && z.starts_with(['+', '-']) && z.as_bytes()[3] == b':');
@@ -432,6 +434,10 @@ mod tests {
     fn knows_moments() {
         let m = |s: &str| moment(&Value::String(s.into()));
         assert_eq!(m("1970-01-01T02:00:00+02:00"), Some(0));
+        assert_eq!(m("1970-01-01T05:30+05:30"), Some(0));
+        assert_eq!(m("1969-12-31T16:00-08:00"), Some(0));
+        assert_eq!(m("1970-01-01T05:30:07+05:30"), Some(7));
+        assert_eq!(m("1970-01-01T00:01Z"), Some(60));
         assert_eq!(m("1970-01-01T00:00:05.250Z"), Some(5));
         assert_eq!(moment(&serde_json::json!(1_700_000_000_000i64)), Some(1_700_000_000));
         assert_eq!((m("soon"), m("1970-01-01T"), m("ąęśćżźółnń")), (None, None, None));

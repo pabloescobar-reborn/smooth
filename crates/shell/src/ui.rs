@@ -541,6 +541,15 @@ pub fn bytes(n: u64) -> String {
         n if n >= 1e6 => (n / 1048576.0, "MB"),
         _ => (n / 1024.0, "KB"),
     };
-    let s = if v >= 100.0 || u == "KB" { format!("{v:.0}") } else { format!("{v:.1}") };
-    format!("{} {}", if smooth_core::i18n::decimal_comma() { s.replace('.', ",") } else { s }, smooth_core::i18n::tr(u))
+    let s = if v >= 100.0 || u == "KB" { format!("{v:.0}") } else { tenths(v) };
+    format!("{s} {}", smooth_core::i18n::tr(u))
+}
+/// With a digit after the point, unless that is a zero: `1.5`, but `80`.
+pub fn tenths(v: f64) -> String {
+    let s = format!("{v:.1}");
+    match s.strip_suffix(".0") {
+        Some(whole) => whole.into(),
+        None if smooth_core::i18n::decimal_comma() => s.replace('.', ","),
+        None => s,
+    }
 }

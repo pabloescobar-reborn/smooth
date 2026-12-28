@@ -485,7 +485,9 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             f.gap(8.0);
             f.number(&percent(v), 13.0, 600, c.text);
             f.gap(6.0);
-            f.number(&bytes(s.mem_used), 12.5, 400, c.dim);
+            // As wide as with a digit after the point, which is not always there.
+            const GB: u64 = 1 << 30;
+            f.sized(&bytes(s.mem_used), &bytes(s.mem_total / GB * GB + GB * 4 / 5), 12.5, 400, c.dim);
         }
         Island::Cpu | Island::Gpu => {
             let gpu = i == Island::Gpu;

@@ -69,7 +69,7 @@ impl Time {
         }
         t.sure = true;
         if let Some(m) = rest.strip_prefix([':', '.']) {
-            t.m = Some(m.parse().ok().filter(|_| m.len() == 2)?);
+            t.m = Some(m.parse().ok().filter(|_| m.len() == 2 && m.bytes().all(|c| c.is_ascii_digit()))?);
             t.dotted = rest.starts_with('.') && pm.is_none();
             return Some(t);
         }
@@ -499,6 +499,9 @@ mod tests {
         let p = |s: &str| read(&some(), s, t, t).map(|e| (e.title, e.day, e.minutes));
         assert_eq!(p("Dentist 3pm"), Some(("Dentist".into(), t, Some(900))));
         assert_eq!(p("Dentist at 3 pm tomorrow"), Some(("Dentist".into(), t.add(1), Some(900))));
+        assert_eq!(p("Call tomorrow 00:-5"), Some(("Call 00:-5".into(), t.add(1), None)));
+        assert_eq!(p("Call tomorrow 10:+5"), Some(("Call 10:+5".into(), t.add(1), None)));
+        assert_eq!(p("Call tomorrow 00:05"), Some(("Call".into(), t.add(1), Some(5))));
         assert_eq!(p("Dentist at 3 pm, room 5"), Some(("Dentist room 5".into(), t, Some(900))), "as with \"3pm,\"");
         assert_eq!(p("Dentysta jutro o 15:30"), Some(("Dentysta".into(), t.add(1), Some(930))));
         assert_eq!(p("Call Sam on Friday"), Some(("Call Sam".into(), t.add(1), None)));

@@ -159,7 +159,7 @@ fn dib(b: &[u8]) -> Option<Pixels> {
         }
         let h = std::ptr::read_unaligned(b.as_ptr() as *const BITMAPINFOHEADER);
         let (w, rows) = (h.biWidth, h.biHeight.unsigned_abs());
-        if h.biSize < 40 || w <= 0 || rows == 0 || w > 20_000 || rows > 20_000 || !matches!(h.biBitCount, 8 | 16 | 24 | 32) {
+        if h.biSize < 40 || w <= 0 || rows == 0 || w > 20_000 || rows > 20_000 || w as usize * rows as usize > crate::image::MOST_PIXELS || !matches!(h.biBitCount, 8 | 16 | 24 | 32) {
             return None;
         }
         let colors = if h.biBitCount <= 8 {
@@ -180,8 +180,9 @@ fn dib(b: &[u8]) -> Option<Pixels> {
         let dc = GetDC(None);
         let bmp = CreateDIBitmap(dc, Some(&h), CBM_INIT as u32, Some(b.as_ptr().add(start) as _), Some(b.as_ptr() as *const BITMAPINFO), DIB_RGB_COLORS);
         ReleaseDC(None, dc);
-        let mut p = crate::image::from_hbitmap(bmp)?;
+        let p = crate::image::from_hbitmap(bmp);
         let _ = DeleteObject(bmp.into());
+        let mut p = p?;
         p.bgra.as_chunks_mut::<4>().0.iter_mut().for_each(|q| q[3] = 255);
         Some(p)
     }

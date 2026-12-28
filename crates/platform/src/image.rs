@@ -75,6 +75,18 @@ impl Pixels {
 pub(crate) fn wic() -> Result<IWICImagingFactory> {
     unsafe { CoCreateInstance(&CLSID_WICImagingFactory, None, CLSCTX_INPROC_SERVER) }
 }
+/// The most pixels one picture may have, which is half a gigabyte. A file of a few bytes can claim to be any size.
+pub(crate) const MOST_PIXELS: usize = 128 << 20;
+/// Room for so many pixels, or an error where the program would otherwise end.
+fn room(w: u32, h: u32) -> Result<Vec<u8>> {
+    let n = w as usize * h as usize;
+    let mut b = vec![];
+    if n > MOST_PIXELS || b.try_reserve_exact(n * 4).is_err() {
+        return Err(E_OUTOFMEMORY.into());
+    }
+    b.resize(n * 4, 0);
+    Ok(b)
+}
 fn copy_out(f: &IWICImagingFactory, src: &IWICBitmapSource, max: u32) -> Result<Pixels> {
     unsafe {
         let (mut w, mut h) = (0, 0);
@@ -92,7 +104,7 @@ fn copy_out(f: &IWICImagingFactory, src: &IWICBitmapSource, max: u32) -> Result<
         }
         let c = f.CreateFormatConverter()?;
         c.Initialize(&src, &GUID_WICPixelFormat32bppPBGRA, WICBitmapDitherTypeNone, None, 0.0, WICBitmapPaletteTypeCustom)?;
-        let mut bgra = vec![0u8; w as usize * h as usize * 4];
+        let mut bgra = room(w, h)?;
         c.CopyPixels(std::ptr::null(), w * 4, &mut bgra)?;
         Ok(Pixels { w, h, bgra })
     }
@@ -244,6 +256,32 @@ mod tests {
         let t = trim(p);
         assert_eq!((t.w, t.h), (16, 16));
         assert_eq!(t.bgra.as_chunks::<4>().0.iter().filter(|q| q[3] == 255).count(), 8 * 16);
+    }
+    /// A picture of a few bytes that says it is this big, and has nothing in it.
+    fn claims(w: u32, h: u32) -> Vec<u8> {
+        let crc = |b: &[u8]| !b.iter().fold(!0u32, |c, x| (0..8).fold(c ^ *x as u32, |c, _| if c & 1 != 0 { 0xedb8_8320 ^ (c >> 1) } else { c >> 1 }));
+        let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
+        let size = [w.to_be_bytes(), h.to_be_bytes()].concat();
+        for (name, data) in [(b"IHDR", [&size[..], &[8, 6, 0, 0, 0]].concat()), (b"IDAT", vec![0x78, 0x9c, 3, 0, 0, 0, 0, 1]), (b"IEND", vec![])] {
+            let body = [&name[..], &data[..]].concat();
+            out.extend((data.len() as u32).to_be_bytes());
+            out.extend(&body);
+            out.extend(crc(&body).to_be_bytes());
+        }
+        out
+    }
+    #[test]
+    fn a_small_file_cannot_ask_for_all_the_memory() {
+        std::thread::spawn(|| {
+            unsafe { CoInitializeEx(None, COINIT_MULTITHREADED) }.unwrap();
+            assert_eq!(decode(&claims(300, 200), 0).map(|p| (p.w, p.h, p.bgra.len())).unwrap(), (300, 200, 240_000));
+            // The first was 1.6 GB, the second more than CopyPixels can be told.
+            for (w, h) in [(20_000, 20_000), (34_000, 32_000)] {
+                assert!(decode(&claims(w, h), 0).is_err(), "{w}x{h}");
+            }
+        })
+        .join()
+        .unwrap();
     }
     #[test]
     fn blur_keeps_brightness() {

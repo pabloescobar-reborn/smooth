@@ -143,8 +143,12 @@ impl Sampler {
             while more {
                 let pid = e.th32ProcessID;
                 if let Some(p) = (pid > 4).then(|| OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid).ok()).flatten() {
-                    let mut c = PROCESS_MEMORY_COUNTERS_EX::default();
-                    let _ = GetProcessMemoryInfo(p, &mut c as *mut _ as _, size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32);
+                    // The number Task Manager shows. Older builds do not know it and refuse the larger structure.
+                    let mut c = PROCESS_MEMORY_COUNTERS_EX2::default();
+                    if GetProcessMemoryInfo(p, &mut c as *mut _ as _, size_of::<PROCESS_MEMORY_COUNTERS_EX2>() as u32).is_err() {
+                        let _ = GetProcessMemoryInfo(p, &mut c as *mut _ as _, size_of::<PROCESS_MEMORY_COUNTERS_EX>() as u32);
+                        c.PrivateWorkingSetSize = c.PrivateUsage;
+                    }
                     let (mut a, mut b, mut k, mut u) = Default::default();
                     let _ = GetProcessTimes(p, &mut a, &mut b, &mut k, &mut u);
                     let mut len = buf.len() as u32;
@@ -156,7 +160,7 @@ impl Sampler {
                     if !exe.is_empty() {
                         let entry = by_exe.entry(exe).or_insert((0.0, 0));
                         entry.0 += cpu;
-                        entry.1 += c.PrivateUsage as u64;
+                        entry.1 += c.PrivateWorkingSetSize as u64;
                     }
                 }
                 more = Process32NextW(s, &mut e).is_ok();

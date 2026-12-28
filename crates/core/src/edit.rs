@@ -28,6 +28,28 @@ pub enum Move {
     End,
 }
 
+/// An accent written behind its letter, as some keyboards do it.
+fn is_accent(c: char) -> bool {
+    matches!(c, '\u{300}'..='\u{36f}' | '\u{1ab0}'..='\u{1aff}' | '\u{1dc0}'..='\u{1dff}' | '\u{fe20}'..='\u{fe2f}')
+}
+/// Do the characters before and after position `i` make one sign? An emoji can be several: ❤️ is a heart and a wish for
+/// colour, 👍🏽 a thumb and a skin, 👨‍👩‍👧 three people with joiners in between, and a flag two letters.
+fn joined(c: &[char], i: usize) -> bool {
+    if i == 0 || i >= c.len() {
+        return false;
+    }
+    let picture = |c: char| matches!(c, '\u{2190}'..='\u{2bff}' | '\u{1f000}'..='\u{1faff}');
+    let flag = |c: &char| matches!(c, '\u{1f1e6}'..='\u{1f1ff}');
+    match c[i] {
+        // The joiner, a wish for colour or none, the frame of a key, the skin, and the region of a flag such as Scotland's.
+        '\u{200d}' | '\u{fe00}'..='\u{fe0f}' | '\u{20d0}'..='\u{20ff}' | '\u{1f3fb}'..='\u{1f3ff}' | '\u{e0020}'..='\u{e007f}' => true,
+        n if is_accent(n) => true,
+        n if c[i - 1] == '\u{200d}' => picture(n),
+        // Several flags in a row are told apart by counting from the first.
+        n => flag(&n) && c[..i].iter().rev().take_while(|c| flag(c)).count() % 2 == 1,
+    }
+}
+
 impl TextBox {
     pub fn new(text: &str) -> Self {
         let n = text.chars().count();
@@ -123,8 +145,8 @@ impl TextBox {
         let c: Vec<char> = self.text.chars().collect();
         let mut i = self.caret;
         match m {
-            Move::Left => i.saturating_sub(1),
-            Move::Right => (i + 1).min(c.len()),
+            Move::Left => (0..i).rev().find(|&i| !joined(&c, i)).unwrap_or(0),
+            Move::Right => (i + 1..c.len()).find(|&i| !joined(&c, i)).unwrap_or(c.len()),
             Move::Start => 0,
             Move::End => c.len(),
             Move::WordLeft => {
@@ -178,7 +200,11 @@ impl TextBox {
         if a != b {
             return self.replace(a, b, "");
         }
-        let t = self.to(m);
+        let t = match m {
+            // An accent goes before its letter does, so that it can be corrected.
+            Move::Left if self.text.chars().nth(self.caret.wrapping_sub(1)).is_some_and(is_accent) => self.caret - 1,
+            _ => self.to(m),
+        };
         self.replace(t.min(self.caret), t.max(self.caret), "");
     }
 }
@@ -214,6 +240,52 @@ mod tests {
         assert_eq!(t.text, "one 3");
         t.insert("a\r\nb");
         assert_eq!(t.text, "one a b3");
+    }
+    #[test]
+    fn an_emoji_is_one_sign() {
+        for sign in ["❤️", "👍🏽", "👨‍👩‍👧", "🏳️‍🌈", "🇧🇩", "1️⃣", "🏴󠁧󠁢󠁳󠁣󠁴󠁿", "😀"] {
+            let n = sign.chars().count();
+            let mut t = TextBox::new(&format!("a{sign}b"));
+            t.go(Move::Left, false);
+            t.go(Move::Left, false);
+            assert_eq!(t.caret, 1, "{sign}");
+            t.go(Move::Right, true);
+            assert_eq!((t.caret, t.selected().as_str()), (1 + n, sign));
+            t.place(1 + n, false);
+            t.delete(Move::Left);
+            assert_eq!((t.text.as_str(), t.caret), ("ab", 1), "{sign}");
+            t.insert(sign);
+            t.place(1, false);
+            t.delete(Move::Right);
+            assert_eq!((t.text.as_str(), t.caret), ("ab", 1), "{sign}");
+        }
+    }
+    #[test]
+    fn signs_next_to_each_other_stay_apart() {
+        for (text, left) in [("🇧🇩🇵🇱", "🇧🇩"), ("🇧🇩🇵🇱🇩🇪", "🇧🇩🇵🇱"), ("👍🏽👍🏽", "👍🏽"), ("👍❤️", "👍"), ("11", "1"), ("a🇧🇩", "a")]
+        {
+            let mut t = TextBox::new(text);
+            t.delete(Move::Left);
+            assert_eq!(t.text, left, "{text}");
+        }
+        // The same joiner is an ordinary part of words in some languages.
+        let mut t = TextBox::new("क्\u{200d}ष");
+        t.delete(Move::Left);
+        assert_eq!(t.text, "क्\u{200d}");
+    }
+    #[test]
+    fn accents_behind_their_letter() {
+        let mut t = TextBox::new("cafe\u{301}s");
+        t.go(Move::Left, false);
+        t.go(Move::Left, false);
+        assert_eq!(t.caret, 3);
+        t.go(Move::Right, false);
+        assert_eq!(t.caret, 5);
+        t.delete(Move::Left);
+        assert_eq!((t.text.as_str(), t.caret), ("cafes", 4));
+        t.place(0, false);
+        t.delete(Move::Left);
+        assert_eq!((t.text.as_str(), t.caret), ("cafes", 0));
     }
     #[test]
     fn ime_composition_and_commit() {

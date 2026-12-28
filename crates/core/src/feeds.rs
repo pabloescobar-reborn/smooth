@@ -11,19 +11,36 @@ pub struct Town {
     pub lon: f64,
 }
 
-/// Open-Meteo's geocoding answer: every town of that name, so the user can pick.
-pub fn towns(json: &str) -> Vec<Town> {
+/// What to ask for a town, until there is an answer: as it was typed, and then with the comma that has to stand before
+/// a state or a country. `Auburn Washington` alone finds nothing, and `New York` must not be taken apart.
+pub fn town_names(typed: &str) -> Vec<String> {
+    let words: Vec<&str> = typed.split_whitespace().collect();
+    let apart = if typed.contains(',') { 0 } else { words.len().saturating_sub(1).min(3) };
+    let with_comma = (1..=apart).map(|n| words.split_at(words.len() - n)).map(|(town, region)| format!("{}, {}", town.join(" "), region.join(" ")));
+    std::iter::once(words.join(" ")).chain(with_comma).collect()
+}
+
+/// Open-Meteo's geocoding answer: every town of that name, so the user can pick. Its order puts any county seat before
+/// a larger town, and dams and hills are in it as well. Here real places come first, those with just this name, by size.
+pub fn towns(json: &str, typed: &str) -> Vec<Town> {
+    use crate::search::plain;
     let v: Value = serde_json::from_str(json).unwrap_or_default();
     let s = |x: &Value, k: &str| x.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    v["results"]
+    let name = plain(typed.split(',').next().unwrap_or_default().trim());
+    let mut all: Vec<_> = v["results"]
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|t| {
             let region = [s(t, "admin1"), s(t, "country")].into_iter().filter(|x| !x.is_empty()).collect::<Vec<_>>().join(", ");
-            Some(Town { name: s(t, "name"), region, lat: t["latitude"].as_f64()?, lon: t["longitude"].as_f64()? })
+            let town = Town { name: s(t, "name"), region, lat: t["latitude"].as_f64()?, lon: t["longitude"].as_f64()? };
+            let kind = s(t, "feature_code");
+            let place = kind.is_empty() || kind.starts_with("PPL");
+            Some(((!place, plain(&town.name) != name, std::cmp::Reverse(t["population"].as_u64().unwrap_or(0))), town))
         })
-        .collect()
+        .collect();
+    all.sort_by_key(|t| t.0);
+    all.into_iter().map(|t| t.1).collect()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -173,9 +190,25 @@ mod tests {
     fn picks_a_london() {
         let t = towns(
             r#"{"results":[{"name":"London","admin1":"England","country":"United Kingdom","latitude":51.5,"longitude":-0.1},{"name":"London","admin1":"Ontario","country":"Canada","latitude":42.9,"longitude":-81.2}]}"#,
+            "London",
         );
         assert_eq!(t[1].region, "Ontario, Canada");
-        assert!(towns("{}").is_empty() && towns("x").is_empty());
+        assert!(towns("{}", "").is_empty() && towns("x", "").is_empty());
+    }
+    #[test]
+    fn a_larger_town_comes_before_a_county_seat() {
+        let town = |name: &str, state: &str, kind: &str, n: u32| format!(r#"{{"name":"{name}","admin1":"{state}","feature_code":"{kind}","population":{n},"latitude":1.0,"longitude":1.0}}"#);
+        let all = [town("Auburn Dam", "California", "DAM", 0), town("Auburn", "Nebraska", "PPLA2", 3500), town("New Auburn", "Ohio", "PPL", 90000), town("Auburn", "Washington", "PPL", 87000)];
+        let json = format!(r#"{{"results":[{}]}}"#, all.join(","));
+        let found: Vec<_> = towns(&json, "auburn, us").into_iter().map(|t| t.region).collect();
+        assert_eq!(found, ["Washington", "Nebraska", "Ohio", "California"]);
+    }
+    #[test]
+    fn a_state_gets_its_comma() {
+        assert_eq!(town_names(" Auburn  Washington "), ["Auburn Washington", "Auburn, Washington"]);
+        assert_eq!(town_names("Boston New Hampshire"), ["Boston New Hampshire", "Boston New, Hampshire", "Boston, New Hampshire"]);
+        assert_eq!(town_names("Auburn, WA"), ["Auburn, WA"]);
+        assert_eq!(town_names("London"), ["London"]);
     }
     #[test]
     fn reads_weather() {

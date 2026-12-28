@@ -413,9 +413,14 @@ pub fn words(link: &Link, path: String) {
 pub fn towns(link: &Link, name: &str) {
     // It knows `zh`, but not `zh-tw`.
     let lang = smooth_core::i18n::language_code().split('-').next().unwrap_or("en");
-    let url = format!("https://geocoding-api.open-meteo.com/v1/search?count=6&language={lang}&name={}", smooth_core::search::encode(name));
-    let (link, turn) = (link.clone(), TOWNS.next());
-    thread("towns", move || link.send(Msg::Towns(turn, os::web::get(&url).map(|j| feeds::towns(&j)).unwrap_or_default())));
+    let (link, turn, names) = (link.clone(), TOWNS.next(), feeds::town_names(name));
+    thread("towns", move || {
+        let ask = |name: &String| {
+            let url = format!("https://geocoding-api.open-meteo.com/v1/search?count=50&language={lang}&name={}", smooth_core::search::encode(name));
+            Some(feeds::towns(&os::web::get(&url).ok()?, name)).filter(|t| !t.is_empty())
+        };
+        link.send(Msg::Towns(turn, names.iter().find_map(ask).unwrap_or_default()));
+    });
 }
 /// Calendars from last year to next year; a calendar that cannot be fetched keeps its last copy.
 pub fn calendars(link: &Link, urls: Vec<String>) {

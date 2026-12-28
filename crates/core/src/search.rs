@@ -238,7 +238,11 @@ pub fn as_url(q: &str) -> Option<String> {
         return Some(format!("{}://{q}", if near { "http" } else { "https" }));
     }
     let tld = host.rsplit('.').next()?.to_ascii_lowercase();
-    let known = ["com", "org", "net", "io", "dev", "pl", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs"];
+    // Besides these the countries that speak a language of the interface, but not `py` and `do`: those are files.
+    let known = [
+        "com", "org", "net", "io", "dev", "pl", "eu", "de", "uk", "app", "ai", "gg", "tv", "me", "co", "gov", "edu", "xyz", "rs", "ar", "at", "bo", "br", "by", "ch", "cl", "cn", "cr", "cu", "cz",
+        "ec", "es", "fr", "gt", "hk", "hn", "hu", "it", "jp", "kr", "kz", "mx", "ni", "pa", "pe", "pt", "ru", "sv", "tr", "tw", "uy", "ve", "vn",
+    ];
     (host.contains('.') && !host.starts_with('.') && !host.contains('@') && known.contains(&tld.as_str())).then(|| format!("https://{q}"))
 }
 
@@ -328,6 +332,12 @@ mod tests {
         }
     }
     #[test]
+    fn wikipedia_speaks_the_language_of_the_interface() {
+        assert_eq!(wikipedia("es"), "https://es.wikipedia.org/w/index.php?search=");
+        assert_eq!(wikipedia("zh-tw"), wikipedia("zh-cn"));
+        assert!(shortcut("wiki rust").unwrap().1.ends_with(".wikipedia.org/w/index.php?search=rust"));
+    }
+    #[test]
     fn urls_and_shortcuts() {
         assert_eq!(as_url("github.com/x").as_deref(), Some("https://github.com/x"));
         assert_eq!(as_url("notes.txt"), None);
@@ -347,6 +357,12 @@ mod tests {
             assert_eq!(as_url(q), None, "{q}");
         }
         assert_eq!(["en", "pl", "zh-tw"].map(|l| wikipedia(l, "a b")), ["en", "pl", "zh"].map(|l| format!("https://{l}.wikipedia.org/w/index.php?search=a%20b")));
+        for q in ["sat.gob.mx", "mercadolibre.com.mx/ofertas", "rae.es", "allegro.cz", "www.gov.br"] {
+            assert_eq!(as_url(q), Some(format!("https://{q}")));
+        }
+        for q in ["main.py", "run.sh", "README.md", "a.mxl"] {
+            assert_eq!(as_url(q), None, "{q}");
+        }
         assert_eq!(shortcut("yt lo fi").unwrap().1, "https://www.youtube.com/results?search_query=lo%20fi");
         assert_eq!(encode("zażółć"), "za%C5%BC%C3%B3%C5%82%C4%87");
     }

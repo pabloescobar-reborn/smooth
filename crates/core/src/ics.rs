@@ -46,7 +46,7 @@ impl Raw<'_> {
     /// It was over before `t` and does not come again. Not so one that says something about a day of another.
     fn over(&self, t: i64) -> bool {
         let once = self.rule.is_empty() && self.more.is_empty() && self.recurrence_id.is_none();
-        let end = |start: i64| self.end.map_or(start + self.length.unwrap_or(DAY), |e| e.0.max(start));
+        let end = |start: i64| self.end.map_or(start + self.length.unwrap_or(DAY), |e| e.max(start));
         once && self.start.is_none_or(|s| end(s.0) < t)
     }
 }

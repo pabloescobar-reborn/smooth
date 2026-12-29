@@ -42,13 +42,6 @@ pub fn autostart() -> bool {
     let off = util::reg_bytes(HKEY_CURRENT_USER, APPROVED, APP).is_some_and(|b| b.first().is_some_and(|b| b & 1 != 0));
     !off && util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some_and(|e| starts(&e))
 }
-/// The copy that was to start with Windows is gone or lies elsewhere now: then it is this one. Another copy that is
-/// still there was chosen, and stays.
-pub fn mend_autostart() {
-    if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some_and(|e| !starts(&e)) {
-        let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &format!("\"{}\"", exe().display()));
-    }
-}
 pub fn set_autostart(on: bool) -> Done {
     util::reg_delete(HKEY_CURRENT_USER, APPROVED, APP);
     if on {
@@ -73,6 +66,11 @@ fn entry(exe: &Path) -> String {
 /// Smooth is to start with Windows: see to it that it really will, and soon. Earlier versions knew only the entry.
 pub fn mend_autostart() {
     let exe = exe();
+    // The copy that was to start is gone or lies elsewhere now: then it is this one. Another that is still there was
+    // chosen, and stays.
+    if util::reg_text(HKEY_CURRENT_USER, RUN, APP).is_some_and(|e| !starts(&e)) {
+        let _ = util::reg_set_text(HKEY_CURRENT_USER, RUN, APP, &entry(&exe));
+    }
     if !autostart() || exe != home().join("smooth.exe") {
         return;
     }

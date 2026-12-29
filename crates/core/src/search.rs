@@ -21,6 +21,11 @@ pub fn fold(c: char) -> char {
     }
 }
 
+/// A text the way it is compared: small letters without accents.
+pub fn plain(text: &str) -> String {
+    text.chars().flat_map(|c| fold(c).to_lowercase()).collect()
+}
+
 /// Higher is better; `None` when `query` does not match. Every query word must match somewhere.
 pub fn score(query: &str, name: &str) -> Option<i32> {
     let name: Vec<char> = name.chars().collect();
@@ -333,8 +338,8 @@ mod tests {
     }
     #[test]
     fn wikipedia_speaks_the_language_of_the_interface() {
-        assert_eq!(wikipedia("es"), "https://es.wikipedia.org/w/index.php?search=");
-        assert_eq!(wikipedia("zh-tw"), wikipedia("zh-cn"));
+        assert_eq!(wikipedia("es", ""), "https://es.wikipedia.org/w/index.php?search=");
+        assert_eq!(wikipedia("zh-tw", ""), wikipedia("zh-cn", ""));
         assert!(shortcut("wiki rust").unwrap().1.ends_with(".wikipedia.org/w/index.php?search=rust"));
     }
     #[test]

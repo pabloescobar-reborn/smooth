@@ -976,7 +976,7 @@ impl App {
                 if !self.st.cfg.feeds.github.is_empty() {
                     jobs::github(&self.link, &self.st.cfg.feeds.github);
                     // On the bar it is looked at all the time.
-                    let minutes = if self.st.cfg.bar.order.contains(&Island::Github) { 15 } else { 60 };
+                    let minutes = if self.st.cfg.bar.islands().any(|i| i == Island::Github) { 15 } else { 60 };
                     self.after(Tick::Github, minutes * 60_000);
                 }
             }

@@ -788,6 +788,11 @@ impl State {
         let h = smooth_core::tasks::to_show(&wins.iter().map(|w| w.hwnd).collect::<Vec<_>>(), self.active)?;
         wins.iter().find(|w| w.hwnd == h).map(|w| (h, w.pid))
     }
+    /// The app a program is part of, or else the program itself.
+    pub fn app_of(&self, exe: String) -> String {
+        let apps: Vec<(&str, &str)> = self.apps.iter().map(|a| (a.id.as_str(), a.target.as_str())).collect();
+        smooth_core::tasks::match_app("", &exe, &apps).map_or(exe, |i| self.apps[i].id.clone())
+    }
     pub fn app_name(&self, id: &str) -> String {
         if let Some(a) = self.base_app(id) {
             return a.name.clone();

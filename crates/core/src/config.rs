@@ -1169,13 +1169,13 @@ mod tests {
     #[test]
     fn one_unknown_entry_does_not_cost_the_list() {
         // An island of a newer version, after going back to this one.
-        let c = Config::parse("[bar]\norder = [\"tray\", \"status\", \"from-tomorrow\", \"apps\", \"pill\"]\npins = [\"a\", 7, \"b\"]\n");
-        assert_eq!(c.bar.order, [Island::Tray, Island::Status, Island::Apps, Island::Pill]);
+        let c = Config::parse("[bar]\nright = [\"tray\", \"quick\", \"from-tomorrow\", \"clock\"]\npins = [\"a\", 7, \"b\"]\n");
+        assert_eq!(c.bar.right, [Island::Tray, Island::Quick, Island::Clock]);
         assert_eq!(c.bar.pins, Some(vec!["a".into(), "b".into()]));
         let c = Config::parse("[ai.accounts]\nclaude = \"hidden\"\ncodex = \"somewhere\"\n");
         assert_eq!(c.ai.accounts, BTreeMap::from([("claude".into(), Seat::Hidden)]));
         // Nothing in it makes sense, or it is only whole with all its parts.
-        assert_eq!(Config::parse("[bar]\norder = [\"x\", 1]\n").bar.order, Bar::default().order);
+        assert_eq!(Config::parse("[bar]\nright = [\"x\", 1]\n").bar.right, Bar::default().right);
         assert_eq!(Config::parse("[weather.town]\nname = \"Rome\"\nregion = \"\"\nlat = \"x\"\nlon = 1.0\n").weather.town, None);
     }
     #[test]

@@ -68,7 +68,12 @@ impl<'a, 'p> Flow<'_, 'a, 'p> {
     /// Text in the space `like` would take, so that the island does not twitch with every digit.
     fn sized(&mut self, s: &str, like: &str, size: f32, weight: u16, col: Color) {
         let w = self.sh.measure(s, size, weight, None).0.max(self.sh.measure(like, size, weight, None).0).ceil() + 1.0;
-        self.add(w, |ui, r| ui.text(s, r, size, weight, col));
+        let sh = self.sh;
+        self.add(w, |ui, r| {
+            // Each in the middle of the island, two sizes next to each other could be a pixel apart. What is bigger stands alone.
+            let up = if size < 14.0 { sh.baseline(s, size, weight) - sh.baseline("0", 13.0, 400) } else { 0.0 };
+            ui.text(s, r.offset(0.0, -up), size, weight, col)
+        });
     }
     fn icon(&mut self, glyph: char, size: f32, col: Color) {
         self.add(size + 2.0, |ui, r| ui.p.icon(glyph, r, size, col));

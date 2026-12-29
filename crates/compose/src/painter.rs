@@ -160,6 +160,16 @@ impl Shared {
         }
         out
     }
+    /// How far below the middle of the line its letters stand.
+    pub fn baseline(&self, text: &str, size: f32, weight: u16) -> f32 {
+        let (mut m, mut n) = ([DWRITE_LINE_METRICS::default()], 0);
+        let ok = self.layout(text, size, weight, None).and_then(|l| unsafe { l.GetLineMetrics(Some(&mut m), &mut n) });
+        if ok.is_ok() {
+            m[0].baseline - m[0].height / 2.0
+        } else {
+            0.0
+        }
+    }
     /// Which character is at `x`.
     pub fn char_at(&self, text: &str, size: f32, weight: u16, x: f32) -> usize {
         unsafe {

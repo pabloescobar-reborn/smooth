@@ -203,12 +203,18 @@ pub fn exists(h: isize) -> bool {
 pub fn minimized(h: isize) -> bool {
     unsafe { IsIconic(hwnd(h)).as_bool() }
 }
+/// Is it the question of Windows whether a program may run as administrator? Asked for in the background it waits minimized.
+pub fn is_consent(h: isize) -> bool {
+    minimized(h) && class(hwnd(h)) == "Credential Dialog Xaml Host"
+}
 pub fn activate(h: isize) {
     unsafe {
         let w = hwnd(h);
         // Windows refuses this for programs that run as administrator, but lets us switch to them,
-        // which brings them back as well.
+        // which brings them back as well. The question of Windows about an administrator takes neither, only the
+        // command of its own menu.
         if IsIconic(w).as_bool() && !ShowWindowAsync(w, SW_RESTORE).as_bool() {
+            let _ = PostMessageW(Some(w), WM_SYSCOMMAND, WPARAM(SC_RESTORE as usize), LPARAM(0));
             crate::util::foreground(w);
             SwitchToThisWindow(w, true);
         }

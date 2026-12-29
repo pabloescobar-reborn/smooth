@@ -1993,7 +1993,10 @@ impl App {
             self.close(!self.soft);
         }
         if let Some(p) = &self.passing {
-            if let Some(h) = self.st.wins.iter().find(|w| !w.minimized && !p.known.contains(&w.hwnd)).map(|w| w.hwnd) {
+            // The question of Windows about an administrator belongs to what was started, and may wait minimized.
+            let asks = |w: &&wins::Win| if w.minimized { wins::is_consent(w.hwnd) } else { !p.known.contains(&w.hwnd) };
+            let h = self.st.wins.iter().find(asks).map(|w| w.hwnd);
+            if let Some(h) = h {
                 self.pass_to(h);
             }
         }

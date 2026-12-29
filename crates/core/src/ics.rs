@@ -171,7 +171,7 @@ fn stamp(v: &str, to_local: &dyn Fn(i64) -> i64) -> Option<(i64, bool)> {
         return None;
     }
     let t = d.days() * DAY + h * 3600 + m * 60 + s;
-    Some((if v.ends_with('Z') { to_local(t) } else { t }, false))
+    Some((if v.ends_with(['Z', 'z']) { to_local(t) } else { t }, false))
 }
 
 /// `PT1H30M`, `P2D`, `P1W` → seconds. Negative lengths and months are not lengths an event can have.
@@ -237,7 +237,7 @@ pub fn events(text: &str, from: Date, to: Date, to_local: &dyn Fn(i64) -> i64) -
     // zone nobody has described is taken as a local one.
     let read = |params: &str, val: &str| {
         let (t, day) = stamp(val, &|u| u)?;
-        let name = if val.ends_with('Z') { Some("UTC") } else { tzid(params) };
+        let name = if val.ends_with(['Z', 'z']) { Some("UTC") } else { tzid(params) };
         Some((t, day, zones.iter().find(|z| !day && name == Some(z.name.as_str()))))
     };
     let here = |t: i64, zone: Option<&Zone>| zone.map_or(t, |z| to_local(z.utc(t)));
@@ -525,6 +525,20 @@ mod tests {
             let event = "SUMMARY:x\nDTSTART;TZID=America/New_York:20261207T093000";
             let r = list(&format!("{zone}\n{}\n{event}\n{}", write("Begin:VEvent"), write("End:VEvent")), Date::new(2026, 12, 7), 1);
             assert_eq!(r, [("x".to_string(), "2026-12-07 15:30".to_string())]);
+        }
+    }
+    #[test]
+    fn utc_suffix_is_case_insensitive() {
+        let day = Date::new(2026, 12, 28);
+        let here = |utc| utc + 330 * 60;
+        for (suffix, minutes) in [("Z", 870), ("z", 870), ("", 540)] {
+            let start = format!("20261228T090000{suffix}");
+            let text = format!("BEGIN:VEVENT\nDTSTART:{start}\nDTEND:20261228T100000{suffix}\nEND:VEVENT");
+            let found = events(&text, day, day.add(1), &here);
+            assert_eq!(found.len(), 1);
+            assert_eq!(found[0].start, day.at(minutes), "{start}");
+            assert_eq!(found[0].end, day.at(minutes + 60), "{start}");
+            assert_eq!(stamp(&start, &here), Some((day.at(minutes), false)), "{start}");
         }
     }
     #[test]

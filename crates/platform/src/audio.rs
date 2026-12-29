@@ -449,6 +449,13 @@ fn rank(app: &str, playing: &[Session], peak: f32, usual: bool) -> (bool, bool, 
     (playing.iter().any(its), usual && peak > 0.0, peak)
 }
 
+/// All channels as one. Headphones that pretend to have eight get music on two of them. The silent ones do not count, or it would
+/// be four times too quiet to dance to.
+fn together(frame: &[f32]) -> f32 {
+    let (sum, loud) = frame.iter().filter(|s| **s != 0.0).fold((0.0, 0), |(sum, n), s| (sum + s, n + 1));
+    sum / loud.max(frame.len().min(2)) as f32
+}
+
 const N: usize = 1024;
 fn capture(me: u32, app: &str, post: &Post<[f32; BANDS]>, flat: &mut bool) -> Result<()> {
     unsafe {
@@ -481,7 +488,7 @@ fn capture(me: u32, app: &str, post: &Post<[f32; BANDS]>, flat: &mut bool) -> Re
                 cap.GetBuffer(&mut p, &mut n, &mut flags, None, None)?;
                 let silent = flags & AUDCLNT_BUFFERFLAGS_SILENT.0 as u32 != 0 || p.is_null();
                 for i in 0..n as usize {
-                    let s = if silent { 0.0 } else { (0..channels).map(|k| *(p as *const f32).add(i * channels + k)).sum::<f32>() / channels as f32 };
+                    let s = if silent { 0.0 } else { together(std::slice::from_raw_parts((p as *const f32).add(i * channels), channels)) };
                     ring[at] = s;
                     at = (at + 1) % N;
                 }
@@ -606,6 +613,13 @@ mod tests {
             assert_eq!(top, band, "{hz} Hz: {b:?}");
         }
         assert!(bands(&vec![0.0; N], 0, 48000.0).iter().all(|db| *db < SILENCE + 1.0));
+    }
+    #[test]
+    fn music_is_as_loud_on_eight_channels_as_on_two() {
+        assert_eq!(together(&[0.5, 0.3, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]), together(&[0.5, 0.3]));
+        // One side of two stays half as loud, and a film on all of them is their average.
+        assert_eq!((together(&[0.5, 0.0]), together(&[0.4]), together(&[0.0; 6])), (0.25, 0.4, 0.0));
+        assert!((together(&[0.4; 8]) - 0.4).abs() < 1e-6);
     }
     #[test]
     fn silence_settles_to_exact_zero_and_goes_idle() {

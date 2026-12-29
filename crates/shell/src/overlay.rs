@@ -735,7 +735,8 @@ impl Overlay {
                         _ if anchor == (0.5, 0.5) => (r.cx(), r.cy()),
                         _ => (p.from.cx(), if anchor.1 == 1.0 { r.bottom() } else { r.y }),
                     };
-                    let time = if p.what == What::Switcher { motion.popover().mul_f32(0.6) } else { motion.popover() };
+                    // Alt+Tab has waited already, and somebody is waiting for it.
+                    let time = if p.what == What::Switcher { motion.popover().mul_f32(0.4) } else { motion.popover() };
                     note(s.glass.pop_in((at.0 * self.scale, at.1 * self.scale), time));
                     *slot = Some(s);
                 }

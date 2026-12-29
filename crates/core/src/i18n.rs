@@ -184,10 +184,15 @@ fn list(v: &'static str) -> Vec<&'static str> {
     v.split('|').map(str::trim).collect()
 }
 
-/// The `key = value` lines that begin with `@`, or the others.
-fn lines(source: &'static str, head: bool) -> impl Iterator<Item = (&'static str, &'static str)> {
-    let lines = source.lines().skip_while(move |l| !head && l.starts_with('@')).take_while(move |l| !head || l.starts_with('@'));
-    lines.filter_map(|l| l.trim_start_matches('@').split_once(" = ")).map(|(k, v)| (k, v.trim()))
+/// The English texts, one on each line. The languages have theirs in the same order.
+fn keys() -> &'static str {
+    static KEYS: OnceLock<&str> = OnceLock::new();
+    KEYS.get_or_init(|| unpack(include_bytes!(concat!(env!("OUT_DIR"), "/keys"))))
+}
+/// What `build.rs` has packed. It stays for as long as the program runs.
+fn unpack(packed: &[u8]) -> &'static str {
+    let text = miniz_oxide::inflate::decompress_to_vec(packed).ok().and_then(|b| String::from_utf8(b).ok());
+    text.unwrap_or_default().leak()
 }
 
 impl Head {
@@ -207,7 +212,7 @@ impl Head {
             units: vec![],
             words: Words::default(),
         };
-        for (key, value) in lines(source, true) {
+        for (key, value) in source.lines().filter_map(|l| l.trim_start_matches('@').split_once(" = ")).map(|(k, v)| (k, v.trim())) {
             match key {
                 "name" => c.name = value,
                 "tags" => c.tags = list(value),
@@ -253,8 +258,10 @@ impl Head {
     }
 }
 impl Texts {
-    fn parse(source: &'static str) -> Texts {
-        let (forms, one): (Vec<_>, Vec<_>) = lines(source, false).partition(|(k, _)| k.contains('|'));
+    fn parse(packed: &[u8]) -> Texts {
+        // English has none, and then there is nothing to unpack.
+        let (keys, texts) = if packed.is_empty() { ("", "") } else { (keys(), unpack(packed)) };
+        let (forms, one): (Vec<_>, Vec<_>) = keys.split('\n').zip(texts.split('\n')).filter(|(_, t)| !t.is_empty()).partition(|(k, _)| k.contains('|'));
         Texts { one: one.into_iter().collect(), forms: forms.into_iter().map(|(k, v)| (k, list(v))).collect() }
     }
 }
@@ -262,20 +269,23 @@ impl Texts {
 pub struct Locale {
     /// What the settings file and `--render` call it, such as `pl`.
     pub code: &'static str,
-    source: &'static str,
+    /// The `@` lines of its file.
+    about: &'static str,
+    /// The others, as `build.rs` packed them.
+    packed: &'static [u8],
     /// Read when they are needed: of most languages that is only the head, to find the one Windows is in.
     head: OnceLock<Head>,
     texts: OnceLock<Texts>,
 }
 impl Locale {
-    const fn new(code: &'static str, source: &'static str) -> Locale {
-        Locale { code, source, head: OnceLock::new(), texts: OnceLock::new() }
+    const fn new(code: &'static str, about: &'static str, packed: &'static [u8]) -> Locale {
+        Locale { code, about, packed, head: OnceLock::new(), texts: OnceLock::new() }
     }
     fn head(&self) -> &Head {
-        self.head.get_or_init(|| Head::parse(self.source))
+        self.head.get_or_init(|| Head::parse(self.about))
     }
     fn texts(&self) -> &Texts {
-        self.texts.get_or_init(|| Texts::parse(self.source))
+        self.texts.get_or_init(|| Texts::parse(self.packed))
     }
     pub fn words(&self) -> &Words {
         &self.head().words
@@ -292,7 +302,11 @@ impl Locale {
 
 macro_rules! languages {
     ($($code:literal)*) => {
-        static LOCALES: [Locale; [$($code),*].len()] = [$(Locale::new($code, include_str!(concat!("lang/", $code, ".txt")))),*];
+        static LOCALES: [Locale; [$($code),*].len()] = [$(Locale::new(
+            $code,
+            include_str!(concat!(env!("OUT_DIR"), "/", $code, ".head")),
+            include_bytes!(concat!(env!("OUT_DIR"), "/", $code, ".texts")),
+        )),*];
     };
 }
 // English first, then by name. A new language is added here and gets its file in `lang/`.
@@ -568,14 +582,17 @@ mod tests {
         for l in LOCALES.iter().skip(1) {
             let c = l.texts();
             let mut lines = HashSet::new();
-            for line in l.source.lines().filter(|l| !l.starts_with('@')) {
+            let file = std::fs::read_to_string(format!("{}/src/lang/{}.txt", env!("CARGO_MANIFEST_DIR"), l.code)).unwrap();
+            for line in file.lines().filter(|l| !l.starts_with('@')) {
                 let (key, value) = line.split_once(" = ").expect("invalid translation entry");
                 assert!(lines.insert(key), "{}: duplicate key: {key}", l.code);
                 assert!(!value.trim().is_empty(), "{}: empty translation: {key}", l.code);
                 if key.contains('|') {
+                    assert_eq!(c.forms[key].join("|"), value.split('|').map(str::trim).collect::<Vec<_>>().join("|"), "{}: packed wrongly: {key}", l.code);
                     assert_eq!(c.forms[key].len(), l.head().rule.forms(), "{}: forms of {key}", l.code);
                     assert!(c.forms[key].iter().all(|f| !f.is_empty()), "{}: empty form of {key}", l.code);
                 } else {
+                    assert_eq!(c.one[key], value.trim(), "{}: packed wrongly: {key}", l.code);
                     assert_eq!(key.matches("{}").count(), value.matches("{}").count(), "{}: placeholders: {key}", l.code);
                 }
             }

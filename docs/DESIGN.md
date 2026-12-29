@@ -320,11 +320,6 @@ The parser accepts any bytes without panicking.
 with gaps, and least of all one slip of the fingers. Accents do not count in any language. Commands that end a session and the titles of windows
 only match what was typed right. `core/habits.rs` lifts what was chosen before for the same letters.
 
-Pages of the settings and tools of Windows are one short table in `shell/search.rs`, with more words for each in every language. Windows keeps a
-longer list for its own search, but it took 17 seconds to read the first time and is full of things this computer does not have.
-Shortcuts on the desktop count as apps when they start a program and the Start menu does not have it. The names of files that programs keep for
-themselves, such as `node_modules`, are left out.
-
 ## Limits and faces
 
 Plan limits are read, never asked for. `core/usage.rs` turns each source into the same accounts: the files T3 Code refreshes in

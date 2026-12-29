@@ -3,6 +3,34 @@
 What is under a version here becomes the text of its release, and what the program shows before it updates. So it is written for
 those who use Smooth: what they will notice, in plain words.
 
+## 0.11.0
+
+More than eighty fixes and small additions from the original project, fitted to the two bars. Each keeps its author's name in the history.
+
+### New
+
+- White as an accent colour.
+- The GitHub panel counts the last 30 days, and a click on the name opens the profile.
+- Take a file off the recent ones: right click on it, "Remove from the list".
+- Type a timer as "1h 30".
+- Nine windows stand in two rows in Alt+Tab, and it opens a little faster.
+- Towns for the weather are found with their state or country, larger ones first.
+
+### Fixed
+
+- An app that was just minimized comes back with one click.
+- The question of Windows about an administrator no longer waits out of sight.
+- Sleep works on computers with Modern Standby.
+- Smooth starts with Windows again after its program was moved.
+- The islands no longer stay grey after a panel has closed.
+- The memory of a program is the number Task Manager shows.
+- Pasting right after choosing something copied no longer pastes twice.
+- Login codes are found in more messages, and calendars with unusual entries are read right.
+- Sharper icons for Steam games and for programs with small icons.
+- Emoji are deleted and passed over as one sign in text fields.
+- Dragging the brightness slider asks the monitor less, so it follows sooner.
+- A damaged entry in the settings file costs only itself, not the whole list.
+
 ## 0.10.0
 
 Everything new in the original project, and the most useful of what others offered to it, fitted to the two bars. Each keeps its

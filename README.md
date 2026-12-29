@@ -95,7 +95,7 @@ Each of these can be handed back to Windows in the settings.
 To show the bar on the main monitor alone, turn off *Settings → Bar → On every screen*.
 
 If a message shows twice, as a banner of Windows and in the pill, choose one of them under *Settings → Notifications*. To keep the pill,
-click *Open settings* beside *Windows shows its own banners too* and turn off the banners of that app, but leave its notifications in the
+open the notification settings of Windows and turn off the banners of that app, but leave its notifications in the
 notification center on: Smooth reads them there. To keep the banner, turn off *Show in the pill*.
 
 ## Your taskbar always comes back
@@ -122,7 +122,7 @@ The file is not signed, so Windows may warn about it the first time. To build it
 Visual Studio C++ build tools, and run `cargo build --release`; the program is then in `target\release`.
 
 **If Microsoft Defender calls it a trojan**, first check that your file is the published one. In PowerShell, this should print the sum
-that the [release page](https://github.com/fursonek/smooth/releases) shows next to the file:
+that the [release page](https://github.com/pabloescobar-reborn/smooth/releases) shows next to the file:
 
 ```
 (Get-FileHash .\smooth.exe -Algorithm SHA256).Hash
@@ -133,7 +133,7 @@ a [suspected false alarm](https://www.microsoft.com/wdsi/filesubmission), with t
 machine learning and not from a known virus, but only Microsoft can take the detection back. Please leave Defender switched on.
 
 From 0.6.0 on, each release also carries a proof that GitHub built it from this source:
-`gh attestation verify smooth.exe -R fursonek/smooth`.
+`gh attestation verify smooth.exe -R pabloescobar-reborn/smooth`.
 
 `--quit` ends it, and `--uninstall` (or *Installed apps* in Windows) removes it, with everything it added elsewhere. Settings, to-dos and the rest live in
 `%LOCALAPPDATA%\Smooth`; `config.toml` can be edited by hand. They are only deleted if you say so.

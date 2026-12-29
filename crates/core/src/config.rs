@@ -1169,8 +1169,8 @@ mod tests {
     #[test]
     fn one_unknown_entry_does_not_cost_the_list() {
         // An island of a newer version, after going back to this one.
-        let c = Config::parse("[bar]\nright = [\"tray\", \"quick\", \"from-tomorrow\", \"clock\"]\npins = [\"a\", 7, \"b\"]\n");
-        assert_eq!(c.bar.right, [Island::Tray, Island::Quick, Island::Clock]);
+        let c = Config::parse("[bar]\nright = [\"tray\", \"quick\", \"from-tomorrow\", \"cpu\"]\npins = [\"a\", 7, \"b\"]\n");
+        assert_eq!(c.bar.right, [Island::Tray, Island::Quick, Island::Cpu]);
         assert_eq!(c.bar.pins, Some(vec!["a".into(), "b".into()]));
         let c = Config::parse("[ai.accounts]\nclaude = \"hidden\"\ncodex = \"somewhere\"\n");
         assert_eq!(c.ai.accounts, BTreeMap::from([("claude".into(), Seat::Hidden)]));

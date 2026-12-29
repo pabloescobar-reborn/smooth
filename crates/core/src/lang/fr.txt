@@ -194,6 +194,7 @@ Folder = Dossier
 File = Fichier
 Show in folder = Afficher dans le dossier
 Copy the path = Copier le chemin
+Remove from the list = Retirer de la liste
 Open file location = Ouvrir l'emplacement du fichier
 App settings = Paramètres de l'application
 Uninstall… = Désinstaller…

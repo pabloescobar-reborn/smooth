@@ -192,6 +192,7 @@ Folder = Cartella
 File = File
 Show in folder = Mostra nella cartella
 Copy the path = Copia percorso
+Remove from the list = Rimuovi dall’elenco
 Open file location = Apri percorso file
 App settings = Impostazioni app
 Uninstall… = Disinstalla…

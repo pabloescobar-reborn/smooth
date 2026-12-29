@@ -555,6 +555,11 @@ impl App {
                     smooth_platform::settings::open(&p);
                 });
             }
+            Act::Unlist(p) => {
+                self.st.recent.retain(|r| !r.1.eq_ignore_ascii_case(&p));
+                self.dirty |= topic::SEARCH;
+                jobs::forget_recent(&self.link, p);
+            }
             Act::Reveal(p) => {
                 self.expect();
                 self.close(false);

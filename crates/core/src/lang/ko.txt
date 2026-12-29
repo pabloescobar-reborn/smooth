@@ -194,6 +194,7 @@ Folder = 폴더
 File = 파일
 Show in folder = 폴더에서 보기
 Copy the path = 경로 복사
+Remove from the list = 목록에서 제거
 Open file location = 파일 위치 열기
 App settings = 앱 설정
 Uninstall… = 제거…

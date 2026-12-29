@@ -299,6 +299,8 @@ pub enum Act {
     /// Something Windows can be set to, by its page.
     Setting(String),
     Reveal(String),
+    /// Take a file off the list of those opened last. The file itself stays.
+    Unlist(String),
     Copy(String),
     Town(Town),
     Set(Change),

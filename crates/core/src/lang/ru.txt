@@ -194,6 +194,7 @@ Folder = Папка
 File = Файл
 Show in folder = Показать в папке
 Copy the path = Копировать путь
+Remove from the list = Удалить из списка
 Open file location = Расположение файла
 App settings = Настройки приложения
 Uninstall… = Удалить…

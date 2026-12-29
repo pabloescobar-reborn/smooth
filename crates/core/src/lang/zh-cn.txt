@@ -195,6 +195,7 @@ Folder = 文件夹
 File = 文件
 Show in folder = 在文件夹中显示
 Copy the path = 复制路径
+Remove from the list = 从列表中移除
 Open file location = 打开文件所在位置
 App settings = 应用设置
 Uninstall… = 卸载…

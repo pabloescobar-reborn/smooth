@@ -193,6 +193,7 @@ Folder = Folder
 File = Plik
 Show in folder = Pokaż w folderze
 Copy the path = Kopiuj ścieżkę
+Remove from the list = Usuń z listy
 Open file location = Otwórz lokalizację pliku
 App settings = Ustawienia aplikacji
 Uninstall… = Odinstaluj…

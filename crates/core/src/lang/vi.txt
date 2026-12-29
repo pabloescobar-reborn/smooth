@@ -197,6 +197,7 @@ Folder = Thư mục
 File = Tệp
 Show in folder = Hiển thị trong thư mục
 Copy the path = Sao chép đường dẫn
+Remove from the list = Xóa khỏi danh sách
 Open file location = Mở vị trí tệp
 App settings = Cài đặt ứng dụng
 Uninstall… = Gỡ cài đặt…

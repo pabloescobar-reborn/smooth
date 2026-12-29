@@ -360,6 +360,14 @@ pub fn settings(link: &Link) {
         thread("settings", move || link.send(Msg::Settings(os::settings::all())));
     });
 }
+/// Without this one, and with the next in its place.
+pub fn forget_recent(link: &Link, path: String) {
+    let link = link.clone();
+    thread("recent", move || {
+        os::apps::forget_recent(&path);
+        link.send(Msg::Recent(os::apps::recent(6)))
+    });
+}
 pub fn wallpapers(link: &Link) {
     let link = link.clone();
     thread("wallpapers", move || link.send(Msg::Wallpapers(os::wallpaper::choices(60))));

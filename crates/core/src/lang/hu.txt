@@ -194,6 +194,7 @@ Folder = Mappa
 File = Fájl
 Show in folder = Megjelenítés mappában
 Copy the path = Útvonal másolása
+Remove from the list = Eltávolítás a listáról
 Open file location = Fájl helyének megnyitása
 App settings = Alkalmazásbeállítások
 Uninstall… = Eltávolítás…

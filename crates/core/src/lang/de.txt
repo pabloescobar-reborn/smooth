@@ -193,6 +193,7 @@ Folder = Ordner
 File = Datei
 Show in folder = Im Ordner anzeigen
 Copy the path = Pfad kopieren
+Remove from the list = Aus der Liste entfernen
 Open file location = Dateipfad öffnen
 App settings = App-Einstellungen
 Uninstall… = Deinstallieren…

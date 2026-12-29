@@ -196,6 +196,7 @@ Folder = Carpeta
 File = Archivo
 Show in folder = Mostrar en la carpeta
 Copy the path = Copiar la ruta
+Remove from the list = Quitar de la lista
 Open file location = Abrir ubicación del archivo
 App settings = Configuración de la aplicación
 Uninstall… = Desinstalar…

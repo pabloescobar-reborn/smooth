@@ -195,6 +195,7 @@ Folder = 資料夾
 File = 檔案
 Show in folder = 在資料夾中顯示
 Copy the path = 複製路徑
+Remove from the list = 從清單中移除
 Open file location = 開啟檔案位置
 App settings = 應用程式設定
 Uninstall… = 解除安裝…

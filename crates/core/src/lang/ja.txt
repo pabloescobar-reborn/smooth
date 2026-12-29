@@ -195,6 +195,7 @@ Folder = フォルダー
 File = ファイル
 Show in folder = フォルダーで表示
 Copy the path = パスをコピー
+Remove from the list = リストから削除
 Open file location = ファイルの場所を開く
 App settings = アプリの設定
 Uninstall… = アンインストール…
